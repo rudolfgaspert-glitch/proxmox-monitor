@@ -227,15 +227,18 @@ def record_point(key: str, status: dict | None) -> bool:
                 continue
             speed = nic.get("speed_mbps")
             carrier = nic.get("carrier_changes")
-            rx_err = nic.get("rx_errors") or 0
-            tx_err = nic.get("tx_errors") or 0
-            rx_drop = nic.get("rx_dropped") or 0
-            tx_drop = nic.get("tx_dropped") or 0
+            rx_err = nic.get("rx_errors")
+            tx_err = nic.get("tx_errors")
+            rx_drop = nic.get("rx_dropped")
+            tx_drop = nic.get("tx_dropped")
+            # Отсутствующий счётчик не пишем как 0: если нет обоих ключей пары — None.
+            errs = None if rx_err is None and tx_err is None else (rx_err or 0) + (tx_err or 0)
+            drops = None if rx_drop is None and tx_drop is None else (rx_drop or 0) + (tx_drop or 0)
             n[name] = [
                 speed if speed is not None else None,
                 carrier if carrier is not None else None,
-                rx_err + tx_err,
-                rx_drop + tx_drop,
+                errs,
+                drops,
             ]
         pts.append({"t": t, "cpu": status.get("cpu_pct"), "mem": mem.get("used_mb"), "g": guests, "n": n})
         pts = [p for p in pts if isinstance(p, dict) and t - int(p.get("t", 0)) <= HISTORY_KEEP]
@@ -385,7 +388,8 @@ def net_rows(key: str, status: dict | None, now: float | None = None) -> list[di
         # Determine row color
         # red: port down now but was up at some point in 7 days
         # gray: port down and never was up in 7 days (no cable)
-        # yellow: speed < max_speed_7d, or errors_1h > 0, or drops_1h > 0, or link_changes_24h > 3
+        # yellow: speed < max_speed_7d, or errors_1h > 0, or link_changes_24h > 3
+        # (drops_1h informational only: Linux counts harmless LLDP/unknown-protocol frames there)
         # green: otherwise
         if not cur["up"]:
             color = "red" if was_up_7d else "gray"
@@ -393,7 +397,7 @@ def net_rows(key: str, status: dict | None, now: float | None = None) -> list[di
             color = "green"
             if max_speed_7d is not None and cur["speed"] is not None and cur["speed"] < max_speed_7d:
                 color = "yellow"
-            if errors_1h > 0 or drops_1h > 0:
+            if errors_1h > 0:
                 color = "yellow"
             if link_changes_24h > 3:
                 color = "yellow"

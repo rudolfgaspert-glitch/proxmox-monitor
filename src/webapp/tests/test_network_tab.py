@@ -208,13 +208,27 @@ def main() -> int:
     ])
     run_checks("healthy", 1, {"eth5": "green"})
 
-    # ---- Test 9: rx_dropped growth in 1 hour → YELLOW ----
+    # ---- Test 9: rx_dropped growth in 1 hour → GREEN (drops are informational only) ----
     write_status([nic("eth6", up=True, speed_mbps=1000, rx_dropped=10)])
     write_history([
         make_point(now_ts - HOUR + 100, {"eth6": [1000, 1, 0, 0]}),
         make_point(now_ts - 100, {"eth6": [1000, 1, 0, 5]}),
     ])
-    run_checks("drops_growth", 1, {"eth6": "yellow"})
+    run_checks("drops_growth", 1, {"eth6": "green"})
+
+    # ---- Test 9b: missing counters are not stored as 0 → no fake drops growth ----
+    write_status([{"name": "eth8", "kind": "nic", "up": True, "speed_mbps": 1000,
+                   "carrier_changes": 0, "mtu": 1500, "ipv4": None}])
+    # Old point without counters, then a point where counters appear with large values
+    write_history([
+        {"t": now_ts - HOUR + 100, "cpu": 5, "mem": 500, "g": {}, "n": {"eth8": [1000, 1, None, None]}},
+        {"t": now_ts - 100, "cpu": 5, "mem": 500, "g": {}, "n": {"eth8": [1000, 1, 5, 2865]}},
+    ])
+    write_status([nic("eth8", up=True, speed_mbps=1000, rx_dropped=2865, rx_errors=5)])
+    run_checks("missing_counters", 1, {"eth8": "green"})
+    html_block = row_block(client.get("/hosts/network").get_data(as_text=True), "eth8") or ""
+    check("missing_counters: drops_1h == 0 (no fake growth)", "рост потерь" not in html_block,
+          "drops growth shown for missing-counter history")
 
     # ---- Test 10: Port was up 8 days ago (outside 7d window), now down → GRAY ----
     write_status([nic("eth7", up=False, speed_mbps=None)])

@@ -51,11 +51,13 @@
                     <td>{{ r.mtu if r.mtu is not none else '—' }}</td>
                     <td>
                         {% if r.errors_1h > 0 or r.drops_1h > 0 %}
-                            <span class="warn">
-                                {% if r.errors_1h > 0 %}{{ _('рост ошибок: {n}', n=r.errors_1h) }}{% endif %}
-                                {% if r.errors_1h > 0 and r.drops_1h > 0 %} / {% endif %}
-                                {% if r.drops_1h > 0 %}{{ _('рост потерь: {n}', n=r.drops_1h) }}{% endif %}
-                            </span>
+                            {% if r.errors_1h > 0 %}
+                                <span class="warn">{{ _('рост ошибок: {n}', n=r.errors_1h) }}</span>
+                            {% endif %}
+                            {% if r.errors_1h > 0 and r.drops_1h > 0 %} / {% endif %}
+                            {% if r.drops_1h > 0 %}
+                                <span class="muted small">{{ _('рост потерь: {n}', n=r.drops_1h) }}</span>
+                            {% endif %}
                         {% else %}—{% endif %}
                     </td>
                     <td>
