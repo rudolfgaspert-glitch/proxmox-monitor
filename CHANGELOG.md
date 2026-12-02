@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.4.2 — 2026-12-02
+
+- README: the one-line install uses the latest release.
 
 - Translations: EN/中文 pages no longer show Russian on the Network tab and a few other places (catalog keys did not match the template text); a new test checks that every UI string has EN and ZH.
 - Host CPU is now the load between two samples, not the average since boot.

@@ -38,7 +38,7 @@ See [installer/README.md](installer/README.md) for details.
 On the Proxmox host, as root:
 
 ```bash
-bash -c "$(curl -fsSL https://github.com/rudolfgaspert-glitch/proxmox-monitor/releases/download/v1.4.0/install.sh)"
+bash -c "$(curl -fsSL https://github.com/rudolfgaspert-glitch/proxmox-monitor/releases/latest/download/install.sh)"
 ```
 
 The installer creates an unprivileged Debian 13 container with the web
