@@ -91,7 +91,7 @@ def validate_status(data) -> str | None:
         return "Поле host обязательно."
     if not isinstance(data.get("collected_at"), str) or parse_dt(data["collected_at"]) is None:
         return "Поле collected_at должно быть датой ISO 8601."
-    if "ip" in data and not _str(data["ip"], 64):
+    if "ip" in data and data["ip"] is not None and not _str(data["ip"], 64):
         return "Поле ip слишком длинное."
     if "cpu_model" in data and not _str(data["cpu_model"], 128):
         return "Поле cpu_model слишком длинное."
@@ -114,7 +114,7 @@ def validate_status(data) -> str | None:
         if key in data:
             block = data[key]
             if (not isinstance(block, dict) or len(block) > 32
-                    or not all(_num(v, -1000, 1_000_000) for v in block.values())):
+                    or not all(v is None or _num(v, -1000, 1_000_000) for v in block.values())):
                 return f"Поле {key} должно быть объектом чисел."
     if "ecc" in data and not _ecc(data["ecc"]):
         return "Поле ecc имеет неверный формат."

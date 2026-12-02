@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import math
 import os
 import re
 import socket
@@ -34,15 +35,23 @@ HISTORY_PATH = "/var/lib/host-monitor/history.json"
 HISTORY_MAX = 60                # храним 60 последних замеров
 CMD_TIMEOUT = 10                # секунд на внешнюю команду
 
-LOOP_MIN_SAMPLES = 31           # >= 30 мин непрерывно при замере раз в минуту (+1 граница)
+SAMPLE_INTERVAL_MIN = 2         # замер раз в 2 мин (installer/lib/03-host.sh)
+
+
+def _samples(minutes):
+    """Число замеров, покрывающих заданное время при замере раз в SAMPLE_INTERVAL_MIN мин (+1 граница)."""
+    return math.ceil(minutes / SAMPLE_INTERVAL_MIN) + 1
+
+
+LOOP_MIN_SAMPLES = _samples(30)  # >= 30 мин непрерывно, замер раз в 2 мин
 LOOP_CPU_PCT = 90.0             # >= 90% одного ядра
 LOOP_DISK_MAX_KBS = 50.0        # диск < 50 КБ/с
-UNHEALTHY_SAMPLES = 6           # healthy=unhealthy >= 5 мин (+1)
-CRASHLOOP_WINDOW = 31           # окно 30 мин
+UNHEALTHY_SAMPLES = _samples(5)  # healthy=unhealthy >= 5 мин, замер раз в 2 мин
+CRASHLOOP_WINDOW = _samples(30)  # окно 30 мин, замер раз в 2 мин
 CRASHLOOP_RESTARTS = 3          # рост restart_count на >= 3
 CT_HUNG_SAMPLES = 3             # 3 замера подряд не отвечает
-VM_HUNG_SAMPLES = 10            # 10 мин подряд agent_ok=false
-VM_SPIN_SAMPLES = 31            # >= 30 мин на >= 95% всех vCPU
+VM_HUNG_SAMPLES = _samples(10)  # 10 мин подряд agent_ok=false, замер раз в 2 мин
+VM_SPIN_SAMPLES = _samples(30)  # >= 30 мин на >= 95% всех vCPU, замер раз в 2 мин
 VM_SPIN_PCT = 95.0
 TEMP_HIGH_C = 70.0              # процессор >= 70 °C ...
 TEMP_HIGH_MINUTES = 30          # ... непрерывно 30 минут и дольше -> temp-high
@@ -118,6 +127,20 @@ class RealEnv:
         except Exception as exc:  # noqa: BLE001 - сборщик не должен падать
             return False, "", str(exc)
 
+    def run_rc(self, cmd: list[str]) -> tuple[int, str, str]:
+        """Как run(), но с кодом возврата: таймаут -> 124, не найдено -> 127, прочее -> 1."""
+        try:
+            res = subprocess.run(
+                cmd, capture_output=True, text=True, timeout=CMD_TIMEOUT
+            )
+            return res.returncode, res.stdout, res.stderr
+        except subprocess.TimeoutExpired:
+            return 124, "", f"timeout after {CMD_TIMEOUT}s"
+        except FileNotFoundError:
+            return 127, "", f"not found: {cmd[0]}"
+        except Exception as exc:  # noqa: BLE001 - сборщик не должен падать
+            return 1, "", str(exc)
+
     def read(self, path: str) -> tuple[bool, str]:
         """Прочитать файл. Отсутствие/ошибка -> (False, '')."""
         try:
@@ -146,6 +169,7 @@ class FakeEnv:
         self.root = Path(root)
         self.commands: dict[str, str] = {}
         self.files: dict[str, str] = {}
+        self.rcs: dict[str, int] = {}  # необязательные коды возврата по команде (для тестов)
         manifest = self.root / "manifest.json"
         if manifest.exists():
             data = json.loads(manifest.read_text())
@@ -157,6 +181,12 @@ class FakeEnv:
         if key in self.commands:
             return True, self.commands[key], ""
         return False, "", f"fixture missing: {key}"
+
+    def run_rc(self, cmd: list[str]) -> tuple[int, str, str]:
+        key = " ".join(cmd)
+        if key in self.commands:
+            return self.rcs.get(key, 0), self.commands[key], ""
+        return 1, "", f"fixture missing: {key}"
 
     def read(self, path: str) -> tuple[bool, str]:
         path = str(path)
@@ -426,8 +456,8 @@ class Collector:
 
     def _lxc_responsive(self, ctid: str) -> bool:
         """pct exec <id> -- true: ответил ли контейнер (код возврата 0)."""
-        ok, _out, _err = self.env.run(["pct", "exec", ctid, "--", "true"])
-        return ok
+        rc, _out, _err = self.env.run_rc(["pct", "exec", ctid, "--", "true"])
+        return rc == 0
 
     def _cgroup_rates(self, base: str, prev: Optional[dict[str, float]]) -> tuple[float, float, dict[str, float]]:
         """Считает CPU% одного ядра и КБ/с диска по cgroup v2 из прошлого замера."""
@@ -629,13 +659,16 @@ class Collector:
         return guests, raw
 
     def _vm_agent(self, vmid: str) -> Optional[bool]:
-        ok, out, err = self.env.run(["qm", "agent", vmid, "ping"])
+        rc, out, err = self.env.run_rc(["qm", "agent", vmid, "ping"])
         text = (out + err).lower()
         if "return" in text and "true" in text:
             return True
-        if "not configured" in text or "not enabled" in text or "no agent" in text:
+        if ("not configured" in text or "not enabled" in text or "no agent" in text
+                or "no qemu guest agent" in text):
             return None
-        if not ok:
+        if "not running" in text:  # агент не установлен/не запущен в гостевой ОС — не зависание
+            return None
+        if rc != 0:
             return False
         if '"return":false' in (out + err).replace(" ", "") or "return\": false" in text:
             return False
