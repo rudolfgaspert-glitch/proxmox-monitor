@@ -280,7 +280,8 @@ class Collector:
                 pass
         return [0.0, 0.0, 0.0]
 
-    def cpu_pct(self) -> float:
+    def cpu_pct(self, prev_raw: Optional[dict[str, Any]] = None,
+                raw_out: Optional[dict[str, Any]] = None) -> float:
         ok, out = self.env.read("/proc/stat")
         if not ok or not out.strip():
             return 0.0
@@ -295,6 +296,18 @@ class Collector:
                 total = sum(vals)
                 if total <= 0:
                     return 0.0
+                if raw_out is not None:
+                    raw_out["host_cpu"] = [total, idle]
+                prev = (prev_raw or {}).get("host_cpu")
+                if isinstance(prev, (list, tuple)) and len(prev) == 2:
+                    try:
+                        d_total = total - float(prev[0])
+                        d_idle = idle - float(prev[1])
+                    except (TypeError, ValueError):
+                        d_total = 0.0
+                        d_idle = 0.0
+                    if d_total > 0:
+                        return round(max(0.0, min(100.0, (d_total - d_idle) / d_total * 100.0)), 1)
                 return round((total - idle) / total * 100.0, 1)
         return 0.0
 
@@ -782,8 +795,11 @@ class Collector:
             last = cache.get("last") or {}
         else:
             last = {}
+            failed_any = False
             ok, out, _ = self.env.run(["pvesm", "status", "--content", "backup"])
             stores = []
+            if not ok:
+                failed_any = True
             if ok:
                 for line in out.splitlines()[1:]:
                     cols = line.split()
@@ -792,6 +808,7 @@ class Collector:
             for st in stores[:16]:
                 ok, out, _ = self.env.run(["pvesm", "list", st, "--content", "backup"])
                 if not ok:
+                    failed_any = True
                     continue
                 for line in out.splitlines()[1:]:
                     vmid, when = _backup_from_volid(line.split()[0] if line.split() else "")
@@ -800,7 +817,15 @@ class Collector:
                     key = str(vmid)
                     if when and (key not in last or when > last[key]["ts"]):
                         last[key] = {"ts": when, "storage": st}
-            cache = {"ts": now, "last": last}
+            if failed_any:
+                # неполный список: старые записи сохраняем, ts не двигаем — следующий запуск повторит
+                old_last = cache.get("last") or {}
+                for k, v in old_last.items():
+                    if k not in last:
+                        last[k] = v
+                cache = {"ts": cache.get("ts") or 0, "last": last}
+            else:
+                cache = {"ts": now, "last": last}
         raw_out["backups_cache"] = cache
         out = {"last": last, "failed": self._vzdump_failures(now)}
         excluded = self._backup_excluded()
@@ -852,7 +877,7 @@ class Collector:
             except (IndexError, ValueError):
                 continue
             gid = fields[6] if len(fields) > 6 and fields[6].isdigit() else ""
-            entries.append((start, gid, parts[2], parts[2].strip() == "OK"))
+            entries.append((start, gid, parts[2], parts[2].strip() == "OK" or parts[2].strip().startswith("WARNINGS")))
         # latest successful start per guest id ("" = whole job)
         ok_after: dict[str, int] = {}
         for start, gid, _, ok in entries:
@@ -1540,7 +1565,7 @@ def build_current(env: Any, prev_raw: dict[str, Any]) -> tuple[dict[str, Any], d
         "ip": ip,
         "collected_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "uptime_s": c.uptime_s(),
-        "cpu_pct": c.cpu_pct(),
+        "cpu_pct": c.cpu_pct(prev_raw, new_raw),
         "load": c.loadavg(),
         "cores": cores,
         "cpu_model": c.cpu_model(),

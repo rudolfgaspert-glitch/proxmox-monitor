@@ -249,7 +249,7 @@ def build_tree(hosts_data: dict[str, dict | None], now: datetime | None = None) 
             for c in g.get("containers") or []:
                 cflags = list(c.get("flags") or [])
                 csev = _sev(cflags)
-                if c.get("health") not in (None, "none", "ok", "healthy"):
+                if c.get("health") not in (None, "none", "ok", "healthy", "starting"):
                     csev = max(csev, 1)
                 ct_entries.append((c, csev, cflags))
                 gsev = max(gsev, csev)
@@ -280,10 +280,10 @@ def build_tree(hosts_data: dict[str, dict | None], now: datetime | None = None) 
 def compute_alerts(hosts_data: dict[str, dict | None], now: datetime | None = None) -> list[dict]:
     alerts: list[dict] = []
 
-    def add(sev: str, flag: str, obj: str, host_key: str, sel: str) -> None:
+    def add(sev: str, flag: str, obj: str, host_key: str, sel: str, key_object: str | None = None) -> None:
         alerts.append({"severity": sev, "flag": flag, "desc_key": FLAG_DESC.get(flag, ""),
                        "object": obj, "host": _host_name(host_key, hosts_data.get(host_key)),
-                       "host_key": host_key, "sel": sel,
+                       "host_key": host_key, "sel": sel, "key_object": key_object,
                        "stale": is_stale(hosts_data.get(host_key), now)})
 
     for cfg in host_configs():
@@ -302,10 +302,10 @@ def compute_alerts(hosts_data: dict[str, dict | None], now: datetime | None = No
                 csel = f"ct:{key}:{g.get('id')}:{c.get('name')}"
                 for f in c.get("flags") or []:
                     add(FLAG_SEVERITY.get(f, "warning"), f, c.get("name") or "?", key, csel)
-                if c.get("health") not in (None, "none", "ok", "healthy"):
+                if c.get("health") not in (None, "none", "ok", "healthy", "starting"):
                     add("warning", "unhealthy", c.get("name") or "?", key, csel)
         for p in extras.host_problems(key, status):
-            add(p["severity"], p["flag"], p["object"], key, p["sel"])
+            add(p["severity"], p["flag"], p["object"], key, p["sel"], p.get("key_object"))
 
     for a in alerts:
         a["muted"] = extras.maintenance_until(a["host_key"]) is not None
@@ -408,7 +408,7 @@ def find_node(hosts_data: dict[str, dict | None], sel: str, now: datetime | None
             return None
         cflags = list(c.get("flags") or [])
         sev = _sev(cflags)
-        if c.get("health") not in (None, "none", "ok", "healthy"):
+        if c.get("health") not in (None, "none", "ok", "healthy", "starting"):
             sev = max(sev, 1)
         ctx.update(kind="ct", name=c.get("name"), guest=g, container=c, flags=cflags)
         ctx["color"] = _color(sev, stale)

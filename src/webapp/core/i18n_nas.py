@@ -41,6 +41,7 @@ CATALOG: dict[str, tuple[str, str]] = {
     'Пул {name}': ('Pool {name}', '存储池 {name}'),
     'Занято / всего': ('Used / total', '已用 / 总量'),
     '{pct}% · свободно {free}': ('{pct}% · {free} free', '{pct}% · 可用 {free}'),
+    'свободно {free}': ('free {free}', '可用 {free}'),
     'Ошибки данных': ('Data errors', '数据错误'),
     'Последняя проверка пула': ('Last pool check', '最近一次存储池检查'),
     'Проверка (scrub)': ('Check (scrub)', '校验（scrub）'),

@@ -57,8 +57,56 @@ def main() -> int:
           len(failures([line(FAIL_T, "110", FAIL_MSG), line(OK_T, "111", "OK")])) == 1)
     check("(e) failure older than 48 h -> []",
           failures([line(NOW - 49 * 3600, "", FAIL_MSG)]) == [])
+    check("(f) WARNINGS: 1 is success -> []",
+          failures([line(FAIL_T, "110", "WARNINGS: 1")]) == [])
+    check("(g) ERROR status still failure",
+          len(failures([line(FAIL_T, "110", "ERROR: job errors")])) == 1)
+    test_cpu()
+    test_backup_cache()
     print(f"FAILS: {FAILS}")
     return 1 if FAILS else 0
+
+
+def _stat(busy: int, idle: int) -> str:
+    return f"cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 1 0 0 1 0 0 0 0 0 0\n"
+
+
+def _env(files: dict, commands: dict):
+    tmp = tempfile.TemporaryDirectory()
+    (Path(tmp.name) / "manifest.json").write_text(json.dumps({"files": files, "commands": commands}))
+    return tmp, hc.FakeEnv(tmp.name)
+
+
+def test_cpu() -> None:
+    tmp, env = _env({"/proc/stat": _stat(100, 900)}, {})
+    with tmp:
+        raw: dict = {}
+        v1 = hc.Collector(env).cpu_pct({}, raw)
+        check("cpu first sample -> since-boot 10.0", v1 == 10.0 and raw.get("host_cpu") == [1000.0, 900.0])
+        env.files["/proc/stat"] = _stat(150, 950)  # +50 busy of +100
+        v2 = hc.Collector(env).cpu_pct(raw, {})
+        check("cpu delta -> 50.0", v2 == 50.0)
+        env.files["/proc/stat"] = _stat(10, 90)  # counter reset
+        v3 = hc.Collector(env).cpu_pct(raw, {})
+        check("cpu reset -> since-boot 10.0", v3 == 10.0)
+
+
+def test_backup_cache() -> None:
+    cmd = {"pvesm status --content backup": "Name Type Status\nlocal dir active\nnas dir active\n",
+           "pvesm list local --content backup":
+           "Volid\nlocal:backup/vzdump-lxc-101-2026_11_20-03_00_01.tar.zst\n"}
+    tmp, env = _env({}, cmd)  # "pvesm list nas" missing -> fails
+    with tmp:
+        old = {"ts": 1000.0, "last": {"102": {"ts": "2026-11-01T00:00:00+00:00", "storage": "nas"}}}
+        out_raw: dict = {}
+        res = hc.Collector(env).backups({"backups_cache": old}, out_raw)
+        c = out_raw["backups_cache"]
+        check("backup cache: failed store keeps old entry", "102" in res["last"] and "101" in res["last"])
+        check("backup cache: ts not advanced on failure", c["ts"] == 1000.0)
+        env.commands["pvesm list nas --content backup"] = "Volid\n"
+        out_raw = {}
+        hc.Collector(env).backups({"backups_cache": old}, out_raw)
+        check("backup cache: full success advances ts", out_raw["backups_cache"]["ts"] > 1000.0)
 
 
 if __name__ == "__main__":

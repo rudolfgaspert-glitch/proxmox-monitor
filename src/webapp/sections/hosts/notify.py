@@ -114,6 +114,31 @@ def _dur(seconds) -> str:
     return formatting.fmt_duration(int(seconds or 0), get_lang())
 
 
+def _hold_stale(hosts: dict, old_state: dict, to_send: list, resolved: list, new_state: dict):
+    """Хост с устаревшими данными: его прежние тревоги не «исправлены» и не шлются заново —
+    записи состояния остаются как были (кроме «нет данных», она живёт своей жизнью)."""
+    held = set()
+    for cfg_h in data.host_configs():
+        key = cfg_h["key"]
+        st = hosts.get(key)
+        if st and data.is_stale(st) and extras.maintenance_until(key) is None:
+            held.add(key)
+    if not held:
+        return to_send, resolved, new_state
+
+    def is_held(k: str) -> bool:
+        host, _sep, rest = k.partition("|")
+        return host in held and rest != "offline"
+
+    old_active = old_state.get("active") or {}
+    active = dict(new_state.get("active") or {})
+    for k, v in old_active.items():
+        if is_held(k):
+            active[k] = v
+    resolved = [r for r in resolved if not is_held(r["key"])]
+    return to_send, resolved, {**new_state, "active": active}
+
+
 def run_host_alert_check(now: float | None = None, http=None) -> int:
     try:  # история сбоев копий для «События» ведётся и при выключенных уведомлениях
         backup_events.track(data.load_all())
@@ -130,7 +155,8 @@ def run_host_alert_check(now: float | None = None, http=None) -> int:
             if a.get("muted") or a.get("stale"):
                 continue
             text = f"{_plain(_(FLAG_STATE.get(a['flag'], a['flag'])))}: {a['object']} @{a['host']}"
-            items.append({"key": f"{a['host_key']}|{a['flag']}|{a['object']}",
+            ident = a.get("key_object") or a["object"]  # стабильная часть: без меняющихся %, дней, скорости
+            items.append({"key": f"{a['host_key']}|{a['flag']}|{ident}",
                           "level": "danger" if a["severity"] == "danger" else "warning",
                           "event": False, "rendered": text})
         if cfg.get("host_offline", True):
@@ -145,6 +171,7 @@ def run_host_alert_check(now: float | None = None, http=None) -> int:
         state_path = config.state_dir() / "host_alerts_state.json"
         state = channel.load_json(state_path, {})
         to_send, resolved, new_state = channel.plan(items, state, cfg, now or time.time())
+        to_send, resolved, new_state = _hold_stale(hosts, state, to_send, resolved, new_state)
         ev_path = config.state_dir() / "host_events_state.json"
         events, ev_state = host_events(hosts, channel.load_json(ev_path, {}), cfg)
         disc_path = config.state_dir() / "discovered_notified.json"

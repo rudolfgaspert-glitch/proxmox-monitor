@@ -405,4 +405,15 @@ CATALOG: dict[str, tuple[str, str]] = {
         'The Proxmox web certificate expires within 3 days or has expired. Renew now.', 'Proxmox Web 证书将在 3 天内过期或已过期。请立即续期。'),
     'Запущенным гостям выделено больше памяти, чем есть на хосте. При пиковой нагрузке возможен OOM.': (
         'Running guests are allocated more memory than the host has. OOM is possible under peak load.', '运行中的虚拟机分配的内存超过主机物理内存。高峰负载时可能发生 OOM。'),
+    'рост потерь: {n}': ('dropped frames: {n}', '丢帧：{n}'),
+    'рост ошибок: {n}': ('errors growing: {n}', '错误增长：{n}'),
+    'Макс. скорость за 7 дн: {m} Mb/s': ('Max speed over 7d: {m} Mb/s', '7天最大速度：{m} Mb/s'),
+    'макс. {m}': ('max {m}', '最大 {m}'),
+    'кластер {name}': ('cluster {name}', '集群 {name}'),
+    'отдельный': ('standalone', '独立'),
+    'Статус': ('Status', '状态'),
+    'Код можно найти на хосте командой:': ('The code can be found on the host with:', '可在主机上通过以下命令找到该代码：'),
+    'Если код утерян или истёк: удалите файл /var/lib/proxmox-monitor/setup_code в контейнере — новый код создастся при следующем открытии /setup; либо выполните на хосте install.sh reset-setup-code и он напечатает новый код.': (
+        'If the code is lost or expired: delete /var/lib/proxmox-monitor/setup_code in the container; a new code is created the next time /setup is opened. Or run install.sh reset-setup-code on the host and it will print a new code.',
+        '如果代码丢失或已过期：请删除容器中的 /var/lib/proxmox-monitor/setup_code 文件，下次打开 /setup 时会生成新代码；或在主机上运行 install.sh reset-setup-code，它会打印新代码。'),
 }

@@ -31,8 +31,8 @@
     <div class="card stat"><div class="card-body">
         <div class="stat-label">{{ _('Занято / всего') }}</div>
         <div class="stat-value" style="font-size:1.15rem">{{ pool.allocated }} / {{ pool.size }}</div>
-        <div class="progress" style="height:8px;margin-top:.5rem"><div class="progress-bar {% if pool.capacity_pct > 90 %}danger{% elif pool.capacity_pct > 80 %}warning{% else %}ok{% endif %}" style="width:{{ pool.capacity_pct }}%"></div></div>
-        <div class="muted">{{ _('{pct}% · свободно {free}', pct=pool.capacity_pct, free=pool.free) }}</div>
+        <div class="progress" style="height:8px;margin-top:.5rem"><div class="progress-bar {% if (pool.capacity_pct or 0) > 90 %}danger{% elif (pool.capacity_pct or 0) > 80 %}warning{% else %}ok{% endif %}" style="width:{{ pool.capacity_pct or 0 }}%"></div></div>
+        <div class="muted">{% if pool.capacity_pct is none %}— · {{ _('свободно {free}', free=pool.free) }}{% else %}{{ _('{pct}% · свободно {free}', pct=pool.capacity_pct, free=pool.free) }}{% endif %}</div>
     </div></div>
     <div class="card stat"><div class="card-body">
         <div class="stat-label">{{ _('Ошибки данных') }}</div>

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Translations: EN/中文 pages no longer show Russian on the Network tab and a few other places (catalog keys did not match the template text); a new test checks that every UI string has EN and ZH.
+- Host CPU is now the load between two samples, not the average since boot.
+- Backups: a vzdump task that finished with WARNINGS counts as success; a failed `pvesm` query no longer empties the backup list for 30 minutes.
+- Notifications: a host with stale data no longer sends "fixed" and then "new" for all its alerts; storage, NIC and certificate alerts keep one key while the percentage, speed or days change (after upgrade each such alert sends one extra fixed/new pair).
+- Docker containers in health "starting" are no longer reported as unhealthy.
+- NAS: unknown pool capacity shows "—" instead of 0% and does not hide the capacity alarm; a resilver no longer causes "scrub never run".
+
+## 1.4.1 — 2026-12-02
+
 - Network tab: growth of rx/tx_dropped no longer turns a port yellow; Linux
   counts harmless LLDP and unknown-protocol frames there, so drops are shown
   as muted info and only errors raise the warning.

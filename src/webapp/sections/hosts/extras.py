@@ -124,20 +124,20 @@ def host_problems(key: str, status: dict | None, now: float | None = None) -> li
 
     running = {str(g.get("id")) for g in status.get("guests") or []}
 
-    def add(flag: str, sev: str, obj: str, sel: str = host_sel) -> None:
+    def add(flag: str, sev: str, obj: str, sel: str = host_sel, key_object: str | None = None) -> None:
         # у остановленного гостя карточки нет — ведём на вкладку хоста
         if sel.startswith("guest:") and sel.rsplit(":", 1)[-1] not in running:
             sel = host_sel
-        out.append({"flag": flag, "severity": sev, "object": obj, "sel": sel})
+        out.append({"flag": flag, "severity": sev, "object": obj, "sel": sel, "key_object": key_object})
 
     for st in status.get("storages") or []:
         if not st.get("active"):
             continue
         pct = float(st.get("pct") or 0)
         if pct >= STORAGE_DANGER_PCT:
-            add("storage-full", "danger", f"{st.get('name')} {pct:.0f}%")
+            add("storage-full", "danger", f"{st.get('name')} {pct:.0f}%", key_object=str(st.get("name")))
         elif pct >= STORAGE_WARN_PCT:
-            add("storage-high", "warning", f"{st.get('name')} {pct:.0f}%")
+            add("storage-high", "warning", f"{st.get('name')} {pct:.0f}%", key_object=str(st.get("name")))
 
     for s in status.get("snapshots") or []:
         age = _age_days(s.get("ts"), now)
@@ -163,16 +163,16 @@ def host_problems(key: str, status: dict | None, now: float | None = None) -> li
             elif down:
                 add("bond-degraded", "danger", f"{nic.get('name')}: {', '.join(down)}")
         elif nic.get("up") and nic.get("speed_mbps") and nic["speed_mbps"] < NIC_SLOW_MBPS:
-            add("nic-slow", "warning", f"{nic.get('name')} {nic['speed_mbps']} Mb/s")
+            add("nic-slow", "warning", f"{nic.get('name')} {nic['speed_mbps']} Mb/s", key_object=str(nic.get("name")))
 
     cert = status.get("cert") or {}
     if cert.get("not_after"):
         days = cert.get("days_left")
         if isinstance(days, (int, float)):
             if days <= CERT_DANGER_DAYS:
-                add("cert-expiring", "danger", f"{cert.get('file')}: {int(days)}")
+                add("cert-expiring", "danger", f"{cert.get('file')}: {int(days)}", key_object=str(cert.get("file")))
             elif days <= CERT_WARN_DAYS:
-                add("cert-soon", "warning", f"{cert.get('file')}: {int(days)}")
+                add("cert-soon", "warning", f"{cert.get('file')}: {int(days)}", key_object=str(cert.get("file")))
 
     alloc = status.get("allocation") or {}
     if alloc.get("host_mem_mb") and alloc.get("mem_mb_running", 0) > alloc["host_mem_mb"]:

@@ -211,12 +211,12 @@ def pool_view(p: dict[str, Any]) -> dict[str, Any]:
         "size": fmt_size(p.get("size_bytes"), get_lang()),
         "allocated": fmt_size(p.get("allocated_bytes"), get_lang()),
         "free": fmt_size(p.get("free_bytes"), get_lang()),
-        "capacity_pct": p.get("capacity_used_pct") or 0,
+        "capacity_pct": p.get("capacity_used_pct"),
         "fragmentation_pct": p.get("fragmentation_pct"),
         "scan": scan,
         "scan_kind": SCAN_KIND.get(scan.get("kind"), "—"),
         "scan_age": scan_age,
-        "scrub_never": scan.get("kind") != "scrub" and not (scan.get("state") == "in_progress"),
+        "scrub_never": scan.get("kind") in (None, "none") and scan.get("state") != "in_progress",
         "vdevs": p.get("vdevs") or [],
         "error": p.get("error"),
     }
@@ -259,7 +259,9 @@ def compute_problems(status: dict[str, Any] | None) -> list[dict[str, Any]]:
         if scan.get("errors") and not only_known:
             add(f"scan_errors:{name}", "danger", "Пул {name}: проверка нашла ошибок: {n}.",
                 name=name, n=scan["errors"])
-        if pv["capacity_pct"] > 90:
+        if pv["capacity_pct"] is None:
+            pass  # zpool list не отдал ёмкость — тревогу не считаем
+        elif pv["capacity_pct"] > 90:
             add(f"capacity:{name}", "danger", "Пул {name} заполнен на {pct}%.", name=name, pct=pv["capacity_pct"])
         elif pv["capacity_pct"] > 80:
             add(f"capacity:{name}", "warning", "Пул {name} заполнен на {pct}%.", name=name, pct=pv["capacity_pct"])
