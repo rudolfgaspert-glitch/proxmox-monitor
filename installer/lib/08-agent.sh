@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Agent installation on an additional Proxmox host: collector + HTTP sender.
-# No web app, no watchdog, no apt changes on the host, no SSH keys.
+# No web app, no apt changes on the host, no SSH keys.
+# The watchdog is installed in dry-run mode by default (--watchdog-live to act).
 
 agent_install_or_update() {
     local mode="${1:-install}"
@@ -30,8 +31,10 @@ agent_install_or_update() {
 
     make_dirs
     install_collector
+    install_watchdog
     install_agent_sender
     enable_agent_units
+    enable_watchdog_unit
     write_install_conf
 
     log "agent $mode complete on $HOST_NAME"

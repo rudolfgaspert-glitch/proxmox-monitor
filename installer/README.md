@@ -67,7 +67,7 @@ install.sh
 install.sh --yes --ctid 200 --storage local-lvm --bridge vmbr0 \
            --ip 192.168.1.50/24 --port 8090
 
-# additional Proxmox host (collector + status sender only)
+# additional Proxmox host (collector + status sender + watchdog in dry-run)
 install.sh agent --web 192.168.1.50 --code <one-time-code> [--port 8090]
 
 # update code in the container and on the host (config/password preserved)
@@ -127,6 +127,7 @@ password and no way to set one from the web without this code.
   to the internet; use a VPN for remote access.
 - The watchdog starts with `mode.dry_run=true` and `rules={"*":"notify"}`.
   It does not restart anything until the owner passes `--watchdog-live`.
+  Agent hosts get the watchdog too, in the same dry-run mode.
 - Host files are owned by root, mode 644/755; `install.conf`, `watchdog.json`
   and `agent.token` are 0600.
 

@@ -56,6 +56,11 @@ resolve_agent_sources() {
         "$SOURCE_DIR/host-collector/hm_collect.py" \
         "$SOURCE_DIR/src/host/hm_collect.py" \
         "$SOURCE_DIR/host/hm_collect.py")" || die "hm_collect.py not found under $SOURCE_DIR"
+    WATCHDOG_SRC="$(_first_existing \
+        "$SOURCE_DIR/host-monitor/host-watchdog/hm_watchdog.py" \
+        "$SOURCE_DIR/host-watchdog/hm_watchdog.py" \
+        "$SOURCE_DIR/src/host/hm_watchdog.py" \
+        "$SOURCE_DIR/host/hm_watchdog.py")" || die "hm_watchdog.py not found under $SOURCE_DIR"
 }
 
 detect_tools() {

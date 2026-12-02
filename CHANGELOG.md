@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.5 — 2026-12-02
+
+- Agent hosts now get the watchdog too (dry-run by default, `--watchdog-live` to act); an existing `watchdog.json` is kept.
+
 ## 1.4.4 — 2026-12-02
 
 - Ingest: a status with `collected_at` more than 5 minutes in the future (400) or older than the stored one (409) is refused; only known top-level keys are stored.

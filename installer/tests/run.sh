@@ -445,7 +445,9 @@ bash "$ROOT/install.sh" agent --web 10.0.0.50 --code TESTCODE --insecure-http --
 assert_eq "$?" 0 "agent install exits 0"
 assert_file "$PM_ROOT/opt/proxmox-monitor/collector/hm_collect.py" "agent collector installed"
 assert_file "$PM_ROOT/opt/proxmox-monitor/agent/hm_agent.py" "agent sender installed"
-assert_no_file "$PM_ROOT/opt/proxmox-monitor/watchdog/hm_watchdog.py" "agent has no watchdog"
+assert_file "$PM_ROOT/opt/proxmox-monitor/watchdog/hm_watchdog.py" "agent watchdog installed"
+assert_file "$PM_ROOT/etc/systemd/system/proxmox-monitor-watchdog.timer" "agent watchdog timer installed"
+assert_grep '"dry_run": true' "$PM_ROOT/etc/proxmox-monitor/watchdog.json" "agent watchdog is dry-run by default"
 assert_no_file "$PM_ROOT/etc/systemd/system/proxmox-monitor-discover.timer" "agent does not scan the network"
 assert_grep 'http://10\.0\.0\.50:8090/api/bind' "$STUB_LOG" "bind code posted to /api/bind"
 assert_file "$PM_ROOT/etc/proxmox-monitor/agent.token" "agent token stored"
@@ -456,6 +458,7 @@ assert_no_ssh "$STUB_LOG"
 assert_no_ssh_called "$STUB_LOG"
 assert_grep 'proxmox-monitor-collect.timer' "$STUB_LOG" "agent collector timer enabled"
 assert_grep 'proxmox-monitor-agent.timer' "$STUB_LOG" "agent sender timer enabled"
+assert_grep 'proxmox-monitor-watchdog.timer' "$STUB_LOG" "agent watchdog timer enabled"
 assert_grep 'api/ingest' "$PM_ROOT/etc/systemd/system/proxmox-monitor-agent.service" "sender posts to /api/ingest"
 assert_eq "$(grep -c '^CMD apt-get' "$STUB_LOG")" 0 "agent never uses apt-get on host"
 assert_eq "$(grep -c '^CMD pct exec .*apt-get' "$STUB_LOG")" 0 "agent does not touch a CT"
@@ -470,6 +473,11 @@ assert_eq "$(sha256sum "$PM_ROOT/etc/proxmox-monitor/agent.token" | awk '{print 
     "$token_before" "agent update keeps the token"
 assert_eq "$(grep -c 'api/bind' "$STUB_LOG")" 0 "agent update does not redeem a code"
 assert_grep 'agent update complete' "$CASE_DIR/agent-upd.log" "agent update reports success"
+printf '{"owner_edit": true}
+' >"$PM_ROOT/etc/proxmox-monitor/watchdog.json"
+bash "$ROOT/install.sh" update >"$CASE_DIR/agent-upd2.log" 2>&1
+assert_eq "$?" 0 "agent update exits 0 with an owner-edited watchdog.json"
+assert_grep 'owner_edit' "$PM_ROOT/etc/proxmox-monitor/watchdog.json" "agent update keeps an existing watchdog.json"
 
 # HTTPS: the agent pins the web certificate by --fp before sending the code or token.
 if command -v openssl >/dev/null 2>&1; then
