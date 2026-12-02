@@ -12,7 +12,9 @@ import socket
 import urllib.request
 from urllib.parse import urlsplit
 
-from . import config
+from flask import request
+
+from . import config, tls
 
 MAX_INGEST_BYTES = 1_000_000
 
@@ -59,6 +61,10 @@ def apply_headers(resp):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    if tls.enabled():
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
+    if not request.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store"
     return resp
 
 

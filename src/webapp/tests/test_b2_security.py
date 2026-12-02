@@ -247,11 +247,14 @@ def main() -> int:
     hostreg.bind(code)
     write_json(hosts_root / "mybox" / "status.json", {**base_status, "host": "evil-name"})
     check("D15: имя хоста — из реестра", data._host_name("mybox", data.load_status("mybox")) == "mybox")
-    html = client.get("/hosts/").get_data(as_text=True)
-    check("D15: в дереве название из реестра и малая метка с заявленным именем",
-          "mybox" in html and "(evil-name)" in html)
+    # Дерево: названия в <span class="tree-name"> без заявленного имени; карточка (sel=host:mybox) — с ним
+    tree_names = [seg.split("</span>")[0] for seg in client.get("/hosts/").get_data(as_text=True).split('<span class="tree-name">')[1:]]
+    check("D15: в дереве название из реестра, заявленного имени нет",
+          any("mybox" in n for n in tree_names) and not any("(evil-name)" in n for n in tree_names))
+    html = client.get("/hosts/?sel=host:mybox").get_data(as_text=True)
+    check("D15: в карточке малая метка с заявленным именем", "(evil-name)" in html)
     write_json(hosts_root / "mybox" / "status.json", {**base_status, "host": "mybox"})
-    html = client.get("/hosts/").get_data(as_text=True)
+    html = client.get("/hosts/?sel=host:mybox").get_data(as_text=True)
     check("D15: совпадающее имя метки не даёт", "(mybox)" not in html)
 
     # --- D19: сбой копии, снятие и запись в «События» ---------------------------------

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.4 — 2026-12-02
+
+- Ingest: a status with `collected_at` more than 5 minutes in the future (400) or older than the stored one (409) is refused; only known top-level keys are stored.
+- Rate limits: `/api/bind` 10 per 10 min per IP; failed `/api/ingest` auth 20 per 10 min per IP (then 429 and one audit entry); accepted ingest 30 per minute per host.
+- Headers: `Strict-Transport-Security` when TLS is on; `Cache-Control: no-store` on everything except `/static/`.
+- systemd sandboxing (NoNewPrivileges, PrivateTmp, ProtectHome, ProtectKernel*, ProtectControlGroups, RestrictSUIDSGID) for the host collect, NAS and discovery units and the CT alerts unit; the watchdog stays unsandboxed because VMs it starts would inherit the sandbox.
+
 ## 1.4.3 — 2026-12-02
 
 - Hosts tree: the name a host reports about itself is no longer shown in brackets next to the registry name (it hid part of the IP); it is still shown on the host card.

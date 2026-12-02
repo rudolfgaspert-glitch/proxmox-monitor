@@ -73,6 +73,13 @@ Type=oneshot
 UMask=0022
 # Exit 2 = nothing found / nothing to scan: not a failure.
 SuccessExitStatus=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
 ExecStart=/bin/sh -c 'PM_LOCAL_IP="\$\$(hostname -I)" exec /usr/bin/python3 /opt/proxmox-monitor/discover/discover.py --out /var/lib/proxmox-monitor/discovered.json$net_arg >/dev/null'
 Nice=10
 IOSchedulingClass=idle

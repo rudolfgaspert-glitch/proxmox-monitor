@@ -279,6 +279,17 @@ Environment=PROXMOX_MONITOR_CONFIG=$CT_ETC_DIR/config.json
 Environment=PROXMOX_MONITOR_PORT=${PORT:-8090}
 Environment=PROXMOX_MONITOR_TLS=1
 Environment=PROXMOX_MONITOR_TLS_CERT=$CT_TLS_DIR/cert.pem
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=$CT_VAR_DIR $CT_WEB_DATA
+CapabilityBoundingSet=
 ExecStart=$CT_WEB_DIR/.venv/bin/python $CT_WEB_DIR/run.py check-alerts
 Nice=10
 IOSchedulingClass=idle

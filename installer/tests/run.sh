@@ -142,6 +142,14 @@ assert_file "$PM_ROOT/opt/proxmox-monitor/collector/hm_collect.py" "collector in
 assert_file "$PM_ROOT/opt/proxmox-monitor/watchdog/hm_watchdog.py" "watchdog installed"
 assert_no_file "$PM_ROOT/usr/local/sbin/pm-ssh-read" "pm-ssh-read is not installed"
 assert_grep 'proxmox-monitor-collect.timer' "$STUB_LOG" "collector timer enabled"
+assert_grep '^NoNewPrivileges=yes$' "$PM_ROOT/etc/systemd/system/proxmox-monitor-collect.service" "collect unit: NoNewPrivileges"
+assert_grep '^ProtectControlGroups=yes$' "$PM_ROOT/etc/systemd/system/proxmox-monitor-collect.service" "collect unit: ProtectControlGroups"
+assert_grep '^NoNewPrivileges=yes$' "$PM_ROOT/etc/systemd/system/proxmox-monitor-nas.service" "nas unit: NoNewPrivileges"
+assert_grep '^ProtectControlGroups=yes$' "$PM_ROOT/etc/systemd/system/proxmox-monitor-nas.service" "nas unit: ProtectControlGroups"
+alerts_unit="$STUB_STATE/ct-200.root/etc/systemd/system/proxmox-monitor-alerts.service"
+assert_grep '^ProtectSystem=strict$' "$alerts_unit" "alerts unit: ProtectSystem=strict"
+assert_grep '^ReadWritePaths=/var/lib/proxmox-monitor /var/lib/proxmox-monitor-web$' "$alerts_unit" "alerts unit: ReadWritePaths"
+assert_grep '^CapabilityBoundingSet=$' "$alerts_unit" "alerts unit: no capabilities"
 assert_grep 'pct create 200 .*--cores 1 --memory 512 --swap 512 --rootfs local-lvm:4' "$STUB_LOG" "CT sizing"
 assert_grep 'unprivileged 1 --onboot 1 --tags proxmox-monitor' "$STUB_LOG" "unprivileged/onboot/tag"
 assert_not_grep 'pct create .*(nesting|keyctl|fuse)' "$STUB_LOG" "no nesting/keyctl/fuse"
@@ -167,6 +175,8 @@ assert_file "$PM_ROOT/opt/proxmox-monitor/discover/discover.py" "periodic discov
 assert_grep 'discover\.py --out /var/lib/proxmox-monitor/discovered\.json' "$disc_unit" "discovery unit refreshes discovered.json"
 assert_grep 'PM_LOCAL_IP="\$\$\(hostname -I\)"' "$disc_unit" "discovery unit passes this host's addresses (systemd-escaped)"
 assert_grep '^SuccessExitStatus=2$' "$disc_unit" "nothing found is not a failure"
+assert_grep '^NoNewPrivileges=yes$' "$disc_unit" "discovery unit: NoNewPrivileges"
+assert_grep '^ProtectControlGroups=yes$' "$disc_unit" "discovery unit: ProtectControlGroups"
 assert_grep '^OnUnitActiveSec=15min$' "$PM_ROOT/etc/systemd/system/proxmox-monitor-discover.timer" "discovery every 15 minutes"
 assert_grep 'enable --now proxmox-monitor-discover.timer' "$STUB_LOG" "discovery timer enabled"
 assert_grep 'proxmox-monitor-discover.timer' "$PM_ROOT/var/lib/proxmox-monitor/installed.list" "discovery timer recorded for uninstall"
@@ -658,6 +668,7 @@ assert_eq "$?" 0 "install succeeds without status.json"
 assert_grep 'Proxmox Monitor is installed' "$CASE_DIR/out.log" "success message printed"
 # The watchdog unit guard must be present in the installed unit file.
 assert_grep 'status.json missing' "$PM_ROOT/etc/systemd/system/proxmox-monitor-watchdog.service" "watchdog guard present"
+assert_grep 'Not sandboxed on purpose' "$PM_ROOT/etc/systemd/system/proxmox-monitor-watchdog.service" "watchdog unit explains why it is not sandboxed"
 
 # ======================= 15. discovery: cluster 3 nodes + 1 standalone =======
 reset_env discover_cluster nas

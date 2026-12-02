@@ -19,10 +19,13 @@ import json
 
 from flask import Blueprint, jsonify, request
 
-from . import config, hostreg, ingest, security
+from . import audit, config, hostreg, ingest, ratelimit, security
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 MAX_BIND_BODY = 4096
+BIND_LIMIT = (10, 600)  # попыток с одного IP за секунд
+INGEST_FAIL_LIMIT = (20, 600)  # неверных токенов с одного IP
+INGEST_OK_LIMIT = (30, 60)  # принятых отправок с одного хоста
 
 
 def _error(message: str, status: int, **extra):
@@ -41,6 +44,8 @@ def _bearer_token() -> str:
 
 @bp.post("/bind")
 def bind():
+    if ratelimit.hit("bind", request.remote_addr or "", *BIND_LIMIT):
+        return _error("Слишком много запросов.", 429)
     if request.content_length and request.content_length > MAX_BIND_BODY:
         return _error("Слишком большой запрос.", 413)
     raw = request.get_data(cache=True)
@@ -58,14 +63,32 @@ def bind():
                     "title": record["title"], "token": record["token"]})
 
 
+def _stored_collected_at(path) -> str | None:
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    value = stored.get("collected_at") if isinstance(stored, dict) else None
+    return value if isinstance(value, str) else None
+
+
 @bp.post("/ingest")
 def ingest_status():
+    ip = request.remote_addr or ""
+    if ratelimit.blocked("ingest_fail", ip, *INGEST_FAIL_LIMIT):
+        return _error("Слишком много запросов.", 429)
     token = _bearer_token()
-    if not token:
-        return _error("Нужен заголовок Authorization: Bearer <токен>.", 401)
-    key = hostreg.host_by_token(token)
+    key = hostreg.host_by_token(token) if token else None
     if not key or not hostreg.KEY_RE.match(key):
+        was = ratelimit.blocked("ingest_fail", ip, *INGEST_FAIL_LIMIT)
+        ratelimit.hit("ingest_fail", ip, *INGEST_FAIL_LIMIT)
+        if not was and ratelimit.blocked("ingest_fail", ip, *INGEST_FAIL_LIMIT):
+            audit.record("ingest_bad_token", None, ip, ok=False)
+        if not token:
+            return _error("Нужен заголовок Authorization: Bearer <токен>.", 401)
         return _error("Неизвестный токен хоста.", 401)
+    if ratelimit.hit("ingest_ok", key, *INGEST_OK_LIMIT):
+        return _error("Слишком много запросов.", 429)
 
     raw = request.get_data(cache=False)
     if len(raw) > security.MAX_INGEST_BYTES:
@@ -86,7 +109,10 @@ def ingest_status():
     target = config.hosts_data_root() / key / "status.json"
     try:
         with hostreg.file_lock(f"status-{key}.lock"):
-            hostreg.atomic_write(target, json.dumps(data, ensure_ascii=False))
+            problem = ingest.freshness_problem(data["collected_at"], _stored_collected_at(target))
+            if problem:
+                return _error(problem[1], problem[0])
+            hostreg.atomic_write(target, json.dumps(ingest.strip_unknown(data), ensure_ascii=False))
     except (OSError, RecursionError):
         return _error("Не удалось сохранить данные.", 500)
     hostreg.update_seen(key, request.remote_addr or "")

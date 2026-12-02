@@ -59,6 +59,13 @@ UMask=0022
 ExecStart=/usr/bin/python3 /opt/proxmox-monitor/collector/hm_collect.py --out /var/lib/proxmox-monitor/status.json --history /var/lib/proxmox-monitor/history.json --raw-state /var/lib/proxmox-monitor/.raw_state.json
 # mkstemp creates 0600; the unprivileged CT reads these through a ro mount.
 ExecStartPost=/bin/sh -c 'chmod 0644 /var/lib/proxmox-monitor/status.json /var/lib/proxmox-monitor/history.json 2>/dev/null || true'
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=170s
@@ -166,6 +173,7 @@ After=network.target
 
 [Service]
 Type=oneshot
+# Not sandboxed on purpose: it runs pct/qm start, and a VM started by qm would inherit this unit's mount namespace.
 # No status.json yet (first install before the collector ran): nothing to do,
 # exit 0 so the unit is not left failed.
 ExecStart=/bin/sh -c 'if [ ! -r /var/lib/proxmox-monitor/status.json ]; then echo "watchdog: no data yet (status.json missing)"; exit 0; fi; exec /usr/bin/python3 /opt/proxmox-monitor/watchdog/hm_watchdog.py --status /var/lib/proxmox-monitor/status.json --rules /etc/proxmox-monitor/watchdog.json --state /var/lib/proxmox-monitor/watchdog-state.json --log /var/log/proxmox-monitor/actions.log --pause /etc/proxmox-monitor/PAUSE'
@@ -222,6 +230,13 @@ Type=oneshot
 Environment=NAS_MONITOR_DATA=/var/lib/proxmox-monitor/nas
 Environment=NAS_MONITOR_REQUESTS=/var/lib/proxmox-monitor/nas-requests
 Environment=NAS_POOLS=$pools
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
 ExecStart=/usr/bin/python3 /opt/proxmox-monitor/nas/nas_collector.py /var/lib/proxmox-monitor/nas/status.json
 ExecStartPost=/bin/sh -c 'chmod 0644 /var/lib/proxmox-monitor/nas/status.json 2>/dev/null || true'
 Nice=10

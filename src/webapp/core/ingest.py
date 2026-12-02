@@ -8,10 +8,18 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import datetime, timedelta, timezone
 
 from .timeutil import parse_dt
 
 NUM = (int, float)
+
+# Верхнеуровневые ключи status.json, которые сохраняются (остальные отбрасываются).
+KNOWN_KEYS = frozenset({"schema", "host", "cluster", "ip", "collected_at", "uptime_s", "cpu_pct", "load",
+                        "cores", "mem", "temps_c", "ecc", "failed_units", "kernel_events_10m", "guests",
+                        "flags", "cpu_model", "inventory", "storages", "allocation", "snapshots", "backups",
+                        "network", "cert", "caps", "snap_results"})
+FUTURE_SKEW_SECONDS = 300
 
 
 def _num(value, lo: float, hi: float) -> bool:
@@ -79,6 +87,28 @@ def _ecc(rows) -> bool:
         if not _num(e.get("ue", 0), 0, 1_000_000_000):
             return False
     return True
+
+
+def strip_unknown(data: dict) -> dict:
+    return {k: v for k, v in data.items() if k in KNOWN_KEYS}
+
+
+def freshness_problem(new_iso: str, stored_iso: str | None,
+                      now: datetime | None = None) -> tuple[int, str] | None:
+    """None — можно сохранять; иначе (код HTTP, текст). Сохранённое «из будущего» не учитывается."""
+    now = now or datetime.now(timezone.utc)
+    limit = now + timedelta(seconds=FUTURE_SKEW_SECONDS)
+    new = parse_dt(new_iso)
+    if new is None:
+        return None
+    if new > limit:
+        return 400, "collected_at в будущем (часы хоста спешат?)."
+    stored = parse_dt(stored_iso)
+    if stored is not None and stored > limit:
+        stored = None
+    if stored is not None and new < stored:
+        return 409, "collected_at старше сохранённых данных."
+    return None
 
 
 def validate_status(data) -> str | None:
