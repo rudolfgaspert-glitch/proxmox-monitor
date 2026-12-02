@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Добавить хост') }} · {{ _('Хосты') }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+<p><a href="{{ url_for('hosts.hosts') }}">← {{ _('К списку хостов') }}</a></p>
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h2>{{ _('Добавить хост') }}</h2></div>
+    <div class="card-body">
+        <p class="muted">{{ _('Веб не подключается к хосту и не хранит к нему ключей. Агент на хосте сам присылает данные с токеном, который выдаётся один раз по коду привязки.') }}</p>
+        {% if error %}<div class="note danger">{{ error }}</div>{% endif %}
+        <form method="post" class="auth-form" style="max-width:520px">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="form-group">
+                <label for="title">{{ _('Название хоста') }}</label>
+                <input type="text" id="title" name="title" maxlength="64" autofocus
+                       placeholder="pve200" value="{{ prefill or '' }}">
+                <span class="hint">{{ _('Из названия получится ключ хоста (латиницей), например pve200.') }}</span>
+            </div>
+            <div class="form-group">
+                <label for="ip">{{ _('IP хоста') }}</label>
+                <input type="text" id="ip" name="ip" maxlength="15" placeholder="192.168.1.20" value="{{ request.form.get('ip', '') }}">
+                <span class="hint">{{ _('Необязательно. Частный IPv4 (10.x, 172.16-31.x, 192.168.x). Веб к нему не подключается. Если IP указан, код сработает только с этого адреса: с другого веб ответит 403, а код останется действительным.') }}</span>
+            </div>
+            <button type="submit" class="btn primary">{{ _('Выдать код привязки') }}</button>
+        </form>
+    </div>
+</div>
+
+{% if created %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Код привязки для {title}', title=created.title) }}</h3></div>
+    <div class="card-body">
+        <p>{{ _('Код действует 10 минут и срабатывает один раз. Скопируйте его сейчас — больше он не покажется.') }}</p>
+        <p class="mono" style="font-size:1.25rem"><b>{{ created.code }}</b></p>
+        <p class="muted">{{ _('Ключ хоста:') }} <code>{{ created.key }}</code> · {{ _('до') }} {{ created.expires_at|dt }}</p>
+
+        {% if created.ip %}
+        <p>{{ _('Откройте Shell хоста {ip} (веб Proxmox → узел → Shell) и выполните команду ниже из папки установщика.', ip=created.ip) }}
+            <a href="https://{{ created.ip }}:8006" target="_blank" rel="noopener noreferrer">https://{{ created.ip }}:8006</a></p>
+        {% endif %}
+        <h4>{{ _('На хосте (root), установщиком') }}</h4>
+        <pre class="mono" style="white-space:pre-wrap">install.sh agent --web {{ web_ip }} --port {{ web_port }} --code {{ created.code }}{% if tls_fp %} --fp {{ tls_fp }}{% endif %}</pre>
+        {% if tls_fp %}<p class="muted small">{{ _('--fp — отпечаток сертификата этого веба: агент проверит его и не отправит токен другому серверу.') }}</p>{% endif %}
+
+        <h4>{{ _('Вручную (свой агент)') }}</h4>
+        <p class="muted">{{ _('1. Обменяйте код на токен:') }}</p>
+        <pre class="mono" style="white-space:pre-wrap">curl -sS -X POST {{ api_base }}/api/bind \
+  -H 'Content-Type: application/json' \
+  -d '{"code": "{{ created.code }}"}'</pre>
+        <p class="muted">{{ _('Ответ: {"ok": true, "host_key": "...", "token": "..."}. Сохраните токен в файл 600 root — он показывается только один раз.') }}</p>
+        <p class="muted">{{ _('2. Отправляйте status.json по SCHEMA.md (не больше 1 МБ):') }}</p>
+        <pre class="mono" style="white-space:pre-wrap">curl -sS -X POST {{ api_base }}/api/ingest \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-binary @/var/lib/host-monitor/status.json</pre>
+        <p class="muted">{{ _('Токен хранится на вебе только как хеш. Ответ сервера — только ok или ошибка; агент не должен исполнять команды из ответа.') }}</p>
+    </div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Найдены в сети, не подключены') }}</h3></div>
+    <div class="card-body">
+        {% if discovered %}
+        <p class="muted">{{ _('Монитор нашёл эти хосты в вашей сети. Выдайте код и выполните команду на хосте.') }}</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>IP</th><th>{{ _('Имя') }}</th><th>{{ _('Тип') }}</th><th></th></tr></thead>
+            <tbody>
+            {% for d in discovered %}
+            <tr>
+                <td class="mono">{{ d.ip }}</td>
+                <td>{{ d.name or '—' }}</td>
+                <td>{% if d.kind == 'cluster' %}{{ _('кластер {name}', name=d.cluster or '') }}{% else %}{{ _('отдельный') }}{% endif %}</td>
+                <td>
+                    <form method="post" style="margin:0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="title" value="{{ d.title }}">
+                        {% if d.ip_ok %}<input type="hidden" name="ip" value="{{ d.ip }}">{% endif %}
+                        <button type="submit" class="btn">{{ _('Выдать код') }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <p class="muted">{{ _('Новых хостов в сети не найдено.') }}</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if pending %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Выданные коды') }}</h3></div>
+    <div class="card-body">
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Название') }}</th><th>IP</th><th>{{ _('до') }}</th><th></th></tr></thead>
+            <tbody>
+            {% for p in pending %}
+            <tr><td>{{ p.title }}</td><td class="mono">{{ p.expected_ip or '—' }}</td>
+                <td>{{ p.expires_at|epoch_hm }}</td>
+                <td>{% if p.expired %}{{ _('просрочен') }}{% else %}{{ _('ожидает') }}{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Уже настроенные хосты') }}</h3></div>
+    <div class="card-body">
+        {% if hosts %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Ключ') }}</th><th>{{ _('Название') }}</th><th>IP</th></tr></thead>
+            <tbody>
+            {% for h in hosts %}
+            <tr><td class="mono">{{ h.key }}</td><td>{{ h.title }}</td><td class="mono">{{ h.ip or '—' }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <p class="muted">{{ _('Пока нет ни одного хоста.') }}</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

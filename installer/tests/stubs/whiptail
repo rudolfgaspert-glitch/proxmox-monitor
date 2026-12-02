@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+# Tests always run with --yes; a whiptail call means the non-interactive path
+# failed to short-circuit.
+echo "FAIL: whiptail called in non-interactive test" >&2
+exit 1

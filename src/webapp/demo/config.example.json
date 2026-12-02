@@ -1,0 +1,31 @@
+{
+  "app": {
+    "state_dir": ".state",
+    "auth_file": ".state/auth.json",
+    "secret": null,
+    "secure_cookie": false,
+    "reset_hint": "python3 run.py --demo --fresh",
+    "page_url": "",
+    "allowed_networks": [
+      "127.0.0.0/8", "::1/128",
+      "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"
+    ]
+  },
+  "hosts": {
+    "data_root": "hosts",
+    "stale_seconds": 180,
+    "items": [
+      {"key": "pve", "ip": "10.0.0.11", "title": "pve"},
+      {"key": "pve300", "ip": "10.0.0.12", "title": "pve300"},
+      {"key": "pve200", "ip": "10.0.0.13", "title": "pve200"}
+    ]
+  },
+  "nas": {
+    "status_json": "nas/status.json",
+    "smart_state": "nas/smart_test.json",
+    "requests_dir": "nas/requests",
+    "shares_root": "nas/shares",
+    "alerts_file": "nas/alerts.json",
+    "stale_seconds": 900
+  }
+}

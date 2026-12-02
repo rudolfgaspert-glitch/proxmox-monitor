@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+echo '{"smart_status": {"passed": true}}'
+exit 0

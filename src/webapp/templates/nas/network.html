@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Сеть') }} · NAS · Proxmox Monitor{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Нет данных') }}</h2><p>{{ error }}</p></div></div></div>
+{% elif not samba %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Samba не настроена') }}</h2><p>{{ _('Сборщику не указан контейнер с Samba (NAS_SMB_CT).') }}</p></div></div></div>
+{% else %}
+<div class="grid grid-3" style="margin-bottom:1.5rem">
+    <div class="card"><div class="card-body">
+        <div class="stat-label">{% if samba.where == 'host' %}Samba {{ _('на хосте') }}{% else %}{{ _('Samba в CT {ct}', ct=samba.ct_id) }}{% endif %}</div>
+        <div class="stat-value {% if samba.smbd_active %}success{% else %}danger{% endif %}">{% if samba.smbd_active %}{{ _('Работает') }}{% else %}{{ _('Не работает') }}{% endif %}</div>
+        {% if samba.error %}<div class="muted" style="color:var(--danger)">{{ samba.error }}</div>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-body">
+        <div class="stat-label">{{ _('Адрес') }}</div>
+        <div class="stat-value mono" style="font-size:1.15rem">{{ samba.ip or '—' }}</div>
+        {% if samba.ip %}<div class="muted mono">\\{{ samba.ip }}\</div>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-body">
+        <div class="stat-label">{{ _('Аккаунты Samba') }}</div>
+        {% if samba.accounts is none %}
+        <div class="muted">{{ _('не удалось прочитать список') }}</div>
+        {% else %}
+        <div class="stat-value" style="font-size:1.15rem">{{ samba.accounts|length }}</div>
+        <div>{% for a in samba.accounts %}<span class="inline-badge {% if a.new %}danger{% else %}neutral{% endif %}" style="margin:.1rem" title="{{ _('впервые замечен: {t}', t=(a.first_seen|dt)) }}">{{ a.name }}{% if a.new %} · {{ _('новый') }}{% endif %}</span>{% endfor %}</div>
+        {% endif %}
+    </div></div>
+</div>
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Шары и доступ') }}</h3></div>
+    <div class="card-body">
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Шара') }}</th><th>{{ _('Путь на хосте') }}</th><th>{{ _('Кто может войти') }}</th><th>{{ _('Права') }}</th><th>{{ _('Без пароля') }}</th></tr></thead>
+            <tbody>
+            {% for s in samba.shares or [] %}
+            {% set a = s.access or {} %}
+            <tr>
+                <td><b>{{ s.name }}</b></td>
+                <td class="mono">{{ s.host_path or '—' }}</td>
+                <td>{% if a.valid_users %}{{ a.valid_users|join(', ') }}{% else %}<span class="warning">{{ _('любой аккаунт Samba') }}</span>{% endif %}
+                    {% if a.invalid_users %}<div class="muted">{{ _('кроме: {list}', list=a.invalid_users|join(', ')) }}</div>{% endif %}
+                    {% if a.force_user %}<div class="muted">{{ _('файлы пишутся от имени {user}', user=a.force_user) }}</div>{% endif %}</td>
+                <td>{% if a.read_only %}{{ _('только чтение') }}{% if a.write_list %}<div class="muted">{{ _('запись: {list}', list=a.write_list|join(', ')) }}</div>{% endif %}
+                    {% else %}{{ _('чтение и запись') }}{% if a.read_list %}<div class="muted">{{ _('только чтение: {list}', list=a.read_list|join(', ')) }}</div>{% endif %}{% endif %}</td>
+                <td>{% if a.guest_ok %}<span class="inline-badge danger">{{ _('да — опасно') }}</span>{% else %}<span class="inline-badge ok">{{ _('нет') }}</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Кто подключён сейчас ({n})', n=(samba.sessions|length)) }}</h3></div>
+    <div class="card-body">
+        {% if samba.sessions %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Пользователь') }}</th><th>{{ _('Компьютер') }}</th><th>{{ _('Шары') }}</th><th>{{ _('Протокол') }}</th><th>{{ _('С') }}</th></tr></thead>
+            <tbody>
+            {% for s in samba.sessions %}
+            <tr>
+                <td>{{ s.user or '—' }}</td>
+                <td class="mono">{{ s.ip or s.machine or '—' }}{% if s.ip and s.machine and s.machine != s.ip %} <span class="muted">({{ s.machine }})</span>{% endif %}</td>
+                <td>{{ s.shares|join(', ') or '—' }}</td>
+                <td class="mono">{{ s.protocol or '—' }}</td>
+                <td class="mono">{{ s.since|dt }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state">{{ _('Сейчас никто не подключён') }}</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Устройства, которые подключались') }}</h3></div>
+    <div class="card-body">
+        {% if samba.learning_devices %}
+        <p class="muted" style="margin-bottom:.5rem">{{ _('Первую неделю (с {t}) страница запоминает «свои» устройства и о них не сообщает. Потом о каждом незнакомом придёт уведомление.', t=(samba.known_since|dt)) }}</p>
+        {% endif %}
+        {% if samba.devices %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Компьютер') }}</th><th>{{ _('Пользователь') }}</th><th>{{ _('Впервые') }}</th><th>{{ _('Последний раз') }}</th></tr></thead>
+            <tbody>
+            {% for d in samba.devices %}
+            <tr>
+                <td class="mono">{{ d.machine }}{% if d.name %} <span class="muted">({{ d.name }})</span>{% endif %}{% if d.new %} <span class="inline-badge warning">{{ _('новое') }}</span>{% endif %}</td>
+                <td>{{ d.users|join(', ') or '—' }}</td>
+                <td class="mono">{{ d.first_seen|dt }}</td>
+                <td class="mono">{{ d.last_seen|dt }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state">{{ _('Пока никто не подключался') }}</div>
+        {% endif %}
+    </div>
+</div>
+</div>
+{% endif %}
+{% endblock %}

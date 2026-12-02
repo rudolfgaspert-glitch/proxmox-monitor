@@ -1,0 +1,8 @@
+[Unit]
+Description=NAS Monitor: короткий SMART-тест всех дисков пула
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nas-monitor/host.env
+ExecStart=/usr/bin/python3 /opt/nas-monitor/nas_smart_test.py
+TimeoutStartSec=300

@@ -1,0 +1,9 @@
+[Unit]
+Description=NAS Monitor: ждать запроса SMART-теста от веб-страницы
+
+[Path]
+PathExists=/var/lib/nas-monitor-requests/smart-test-all
+Unit=nas-monitor-smart.service
+
+[Install]
+WantedBy=paths.target

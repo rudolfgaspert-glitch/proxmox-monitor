@@ -1,0 +1,73 @@
+{# Блоки карточки гостя: графики за сутки, последняя копия, снимки гостя. #}
+{% if x %}
+{% set g = node.guest %}
+
+{% if tab == 'overview' %}
+{% if x.g_cpu or x.g_mem %}
+<div class="sub-block chart-block">
+    {% if x.g_cpu %}<h3>{{ _('CPU (% ядра) за сутки') }}</h3>{{ x.g_cpu }}{% endif %}
+    {% if x.g_mem %}<h3>{{ _('Память за сутки') }}</h3>{{ x.g_mem }}{% endif %}
+</div>
+{% else %}
+<p class="muted small">{{ _('Графики за сутки появятся через 10–15 минут: точка пишется раз в 5 минут.') }}</p>
+{% endif %}
+
+{% if x.guest_backup %}
+{% set b = x.guest_backup %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Последняя копия vzdump этого гостя. Копия старше 7 дней — «старая».') }}">{{ _('Резервная копия') }}</span></h3>
+    <p>{% if b.ts %}{{ b.ts|dt }} · {{ b.ts|ago }} · <span class="mono">{{ b.storage }}</span>
+        {% if b.state == 'old' %} · <span class="warn">{{ _('старая') }}</span>{% endif %}
+       {% elif b.state == 'excluded' %}<span class="muted">{{ _('исключён из копирования') }}</span>
+       {% else %}<span class="bad">{{ _('нет копии') }}</span>{% endif %}</p>
+</div>
+{% endif %}
+{% endif %}
+
+{% if tab == 'snapshots' %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Снимок — состояние гостя на момент времени, к которому можно откатиться. Это не резервная копия: он лежит на том же диске.') }}">{{ _('Снимки') }}</span></h3>
+    {% if x.guest_snaps %}
+    <ul class="plain-list">
+        {% for sn in x.guest_snaps %}
+        <li><span class="mono">{{ sn.name }}</span>{% if not sn.by_monitor %} <span class="muted small" data-tip="{{ _('Снимок сделан не монитором. Удалить его отсюда нельзя — только в Proxmox.') }}">({{ _('вручную') }})</span>{% endif %}
+            {% if sn.ts %}<span class="muted">· {{ sn.ts|dt }} · {{ sn.ts|ago }}</span>{% endif %}
+            {% if x.snap_enabled and snap_deletable(sn.name) %}
+            <form method="post" action="{{ url_for('hosts.snapshot') }}" 
+                  class="snap-del" data-confirm="{{ _('Удалить снимок {name}? Отменить нельзя.', name=sn.name) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="host" value="{{ node.host_key }}">
+                <input type="hidden" name="sel" value="{{ node.sel }}">
+                <input type="hidden" name="tab" value="{{ tab }}">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="type" value="{{ g.type }}">
+                <input type="hidden" name="vmid" value="{{ g.id }}">
+                <input type="hidden" name="name" value="{{ sn.name }}">
+                <input type="text" name="confirm_name" class="confirm-name" required autocomplete="off" spellcheck="false" placeholder="{{ _('впишите имя') }}" aria-label="{{ _('Имя снимка для подтверждения') }}">
+                        <button type="submit" class="btn sm secondary" data-tip="{{ _('Впишите имя снимка — это защита от случайного клика. Хост удалит снимок при следующей отправке данных.') }}">{{ _('Удалить') }}</button>
+            </form>{% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">{{ _('Снимков нет.') }}</p>
+    {% endif %}
+    {% if x.snap_enabled and x.guest_snap_block %}
+    <p class="muted small">{{ _('Proxmox не умеет снимать этого гостя: в нём подключены папки хоста (bind mount).') if x.guest_snap_block == 'bind' else _('Proxmox не умеет снимать этого гостя: диск лежит на хранилище без снимков.') }}</p>
+    {% elif x.snap_enabled %}
+    <form method="post" action="{{ url_for('hosts.snapshot') }}" class="inline-form"
+          data-confirm="{{ _('Сделать снимок этого гостя? Снимок займёт место в хранилище.') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="host" value="{{ node.host_key }}">
+        <input type="hidden" name="sel" value="{{ node.sel }}">
+                <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="hidden" name="action" value="create">
+        <input type="hidden" name="type" value="{{ g.type }}">
+        <input type="hidden" name="vmid" value="{{ g.id }}">
+        <button type="submit" class="btn sm" data-tip="{{ _('Задание уходит хосту в ответ на его следующую отправку данных. Не больше 6 операций со снимками в час на хост.') }}">{{ _('Сделать снимок') }}</button>
+    </form>
+    {% else %}
+    <p class="muted small">{{ _('Создание и удаление снимков на этом хосте выключено (флаг установщика --allow-snapshots).') }}</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Уведомления') }} · {{ _('Хосты') if section == 'hosts' else 'NAS' }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Уведомления в телефон') }}</h3>
+        {% if cfg.channel != 'off' %}<span class="inline-badge ok">{{ _('включены') }}</span>{% else %}<span class="inline-badge neutral">{{ _('выключены') }}</span>{% endif %}
+    </div>
+    <div class="card-body">
+        <p class="muted">{{ _('Сообщение приходит, когда появляется проблема и когда она уходит. Если красная проблема не решена — напоминание раз в сутки. Проверка — каждые 5 минут, язык сообщений — как у страницы при сохранении.') }}</p>
+        <p class="muted small">{{ _('Канал один на весь монитор: те же настройки видны в разделах «Хосты» и «NAS».') }}</p>
+        {% if problems_now %}<p class="muted">{{ _('Сейчас на «Обзоре» замечаний: {n} — они придут первым сообщением после включения.', n=problems_now) }}</p>{% endif %}
+
+        <form method="post" action="{{ form_url }}" class="auth-form" style="max-width:640px;margin-top:1rem">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <label><input type="radio" name="channel" value="off" {% if cfg.channel == 'off' %}checked{% endif %}> {{ _('Выключено') }}</label>
+
+            <label><input type="radio" name="channel" value="ntfy" {% if cfg.channel == 'ntfy' %}checked{% endif %}> <b>ntfy</b> — {{ _('проще всего: без регистрации и ботов') }}</label>
+            <div class="note info" style="margin-left:1.5rem">
+                {{ _('1. Установите приложение ntfy (Android / iPhone).') }}<br>
+                {{ _('2. В приложении нажмите «+» и введите тему.') }}
+                {% if ntfy_hint %}{{ _('Сохранённая тема оканчивается на') }} <code>{{ ntfy_hint }}</code>.{% endif %}
+                {% if cfg.ntfy_server != 'https://ntfy.sh' %}<br>{{ _('Сервер:') }} <code>{{ cfg.ntfy_server }}</code>{% endif %}<br>
+                {{ _('3. Выберите здесь ntfy, сохраните и нажмите «Отправить тест».') }}<br>
+                <span class="muted">{{ _('Имя темы — как пароль: кто его знает, тот видит сообщения. В интерфейсе показываются только последние 4 символа; полная тема хранится в файле настроек на хосте с правами 600.') }}</span>
+                <details style="margin-top:.5rem"><summary class="muted">{{ _('Свой сервер ntfy / новая тема') }}</summary>
+                    <input class="form-input" name="ntfy_server" value="{{ cfg.ntfy_server }}" style="margin-top:.5rem">
+                    <label class="muted"><input type="checkbox" name="new_topic" value="1"> {{ _('Сменить тему (старая перестанет получать сообщения)') }}</label>
+                </details>
+            </div>
+
+            <label><input type="radio" name="channel" value="telegram" {% if cfg.channel == 'telegram' %}checked{% endif %}> <b>Telegram</b></label>
+            <div class="note info" style="margin-left:1.5rem">
+                {{ _('1. В Telegram откройте @BotFather → /newbot → придумайте имя. Он пришлёт токен.') }}<br>
+                {{ _('2. Вставьте токен сюда и сохраните:') }}
+                <input class="form-input" name="tg_token" autocomplete="off" placeholder="{{ token_hint or '123456789:AA…' }}" style="margin:.25rem 0">
+                {{ _('3. Откройте своего бота, нажмите «Старт», затем здесь — «Найти чат».') }}<br>
+                {% if cfg.tg_chat %}<b>{{ _('Чат: {name}', name=cfg.tg_chat_name) }}</b>{% elif cfg.tg_token %}<span class="muted">{{ _('Токен сохранён (последние 4: {hint}), чат ещё не найден.', hint=token_hint) }}</span>{% endif %}
+            </div>
+
+            <label><input type="checkbox" name="warnings" value="1" {% if cfg.warnings %}checked{% endif %}> {{ _('Присылать и жёлтые предупреждения (не только аварии)') }}</label>
+            <label data-tip="{{ _('Вход с нового адреса, блокировка входа, смена пароля, удаление снимка или NAS, привязка хоста, изменение этих настроек. Всё это записано и в журнале действий (меню ☰).') }}"><input type="checkbox" name="security_events" value="1" {% if cfg.security_events is not defined or cfg.security_events %}checked{% endif %}> {{ _('События безопасности: входы, смена пароля, удаления') }}</label>
+
+            {% if section == 'hosts' %}
+            <h4 style="margin-top:1.25rem">{{ _('События хостов') }}</h4>
+            <p class="muted small">{{ _('Красные аварии (диск, память, ZFS, OOM и т. п.) приходят всегда, когда уведомления включены. Ниже — разовые события. Хост в режиме обслуживания молчит.') }}</p>
+            <label data-tip="{{ _('Красная тревога, если хост молчит дольше 15 минут; когда он вернётся — сообщение «исправлено».') }}"><input type="checkbox" name="host_offline" value="1" {% if cfg.host_offline %}checked{% endif %}> {{ _('Хост пропал: нет данных дольше 15 минут') }}</label>
+            <label data-tip="{{ _('Монитор видит, что uptime хоста стал меньше прошлого. Плановую перезагрузку можно заглушить режимом обслуживания.') }}"><input type="checkbox" name="host_reboot" value="1" {% if cfg.host_reboot %}checked{% endif %}> {{ _('Хост перезагрузился') }}</label>
+            <label data-tip="{{ _('Гость сменил состояние или его главный процесс запущен заново. После перезагрузки самого хоста эти сообщения не дублируются.') }}"><input type="checkbox" name="guest_events" value="1" {% if cfg.guest_events %}checked{% endif %}> {{ _('Гость (CT/ВМ) остановлен, запущен или перезапущен') }}</label>
+            <label data-tip="{{ _('Монитор каждые 15 минут ищет Proxmox в своей сети. Сообщение приходит один раз на каждый новый адрес.') }}"><input type="checkbox" name="host_discovered" value="1" {% if cfg.host_discovered %}checked{% endif %}> {{ _('Найден новый хост Proxmox в сети') }}</label>
+            {% endif %}
+
+            <h4 style="margin-top:1.25rem">{{ _('Сигнал «монитор жив»') }}</h4>
+            <p class="muted small">{{ _('Если упадёт сам монитор или основной хост, тревогу прислать будет некому. Поэтому монитор раз в 5 минут отмечается во внешней службе (healthchecks.io, Uptime Kuma push и т. п.) — только если веб отвечает и данные с хостов свежие. Нет отметки дольше заданного там срока — служба сама присылает вам тревогу. Наружу уходит только пустой запрос.') }}</p>
+            <input class="form-input" name="heartbeat_url" autocomplete="off" spellcheck="false"
+                   placeholder="{{ hb_hint or 'https://hc-ping.com/…' }}" style="margin:.25rem 0">
+            {% if hb_hint %}<label class="muted"><input type="checkbox" name="heartbeat_clear" value="1"> {{ _('Выключить сигнал (сейчас: {hint})', hint=hb_hint) }}</label>{% endif %}
+
+            <div class="auth-actions" style="justify-content:flex-start;gap:.5rem">
+                <button type="submit" class="btn primary">{{ _('Сохранить') }}</button>
+            </div>
+        </form>
+
+        <div style="display:flex;gap:.5rem;margin-top:1rem;flex-wrap:wrap">
+            {% if cfg.channel != 'off' %}
+            <form method="post" action="{{ test_url }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn secondary btn-sm">{{ _('Отправить тест') }}</button></form>
+            {% endif %}
+            {% if cfg.tg_token %}
+            <form method="post" action="{{ find_url }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn secondary btn-sm">{{ _('Найти чат') }}</button></form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

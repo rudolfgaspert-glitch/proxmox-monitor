@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Диски') }} · NAS · Proxmox Monitor{% endblock %}
+{% block head %}{% if smart.refresh %}<meta http-equiv="refresh" content="20">{% endif %}{% endblock %}
+
+{% block content %}
+{# --- Тест всех дисков сразу или отдельно для каждого диска --- #}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <h3 class="card-title">{{ _('SMART-тест дисков') }}</h3>
+        {% if disks and not error %}
+        <div>
+            <form method="post" action="{{ url_for('nas.smart_test_all') }}" style="display:inline"
+                  data-confirm="{{ _('Запустить короткий SMART-тест всех дисков? Данные не меняются, около 2 минут.') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="test" value="short">
+                <button type="submit" class="btn">{{ _('Короткий тест всех дисков') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('nas.smart_test_all') }}" style="display:inline"
+                  data-confirm="{{ _('Запустить длинный SMART-тест всех дисков? Он может идти часами, NAS продолжает работать.') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="test" value="long">
+                <button type="submit" class="btn secondary">{{ _('Длинный тест всех дисков') }}</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <p class="muted">{{ _('Короткий тест (~2 минуты) проверяет электронику и поверхность; длинный — всю поверхность (может идти часами). Данные не меняются, NAS продолжает работать. Запрос — только серийник диска и тип теста; не чаще раза в 6 часов на диск.') }}</p>
+        {% if smart.pending %}
+            <div class="note info">{{ _('⏳ Запрос отправлен, ждём, пока хост его заберёт (обычно пара секунд)…') }}</div>
+        {% elif smart.running %}
+            <div class="note info">{{ _('⏳ Тест идёт, закончится примерно в {t}. Страница обновится сама.', t=(smart.expected_done_at|dt)) }}</div>
+        {% endif %}
+        {% if smart.last_result and smart.last_result != 'started' %}
+            <div class="note warning" style="margin-top:.5rem">{{ _('Последний запрос ({t}): {r}', t=(smart.last_request_at|dt), r=_(smart_result_text.get(smart.last_result, smart.last_result))) }}</div>
+        {% endif %}
+        {% if smart.started_at %}
+            <div class="muted" style="margin-top:.5rem">{{ _('Последний запуск с этой страницы: {t}', t=(smart.started_at|dt)) }}
+                {% for r in smart.disks if r.ok is false %}<br>⚠ {{ r.device }}: {{ _(smart_result_text.get(r.message, r.message)) }}{% endfor %}</div>
+        {% endif %}
+    </div>
+</div>
+
+{% if error %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Нет данных') }}</h2><p>{{ error }}</p></div></div></div>
+{% elif not disks %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Диски не найдены') }}</h2><p>{{ _('Сборщик не нашёл дисков в пуле.') }}</p></div></div></div>
+{% else %}
+<div class="card">
+    <div class="card-body">
+    <div class="table-wrap"><table>
+        <thead><tr>
+            <th>{{ _('Диск') }}</th><th>{{ _('Модель / серийный №') }}</th><th>SMART</th><th>{{ _('Темп.') }}</th><th>{{ _('Наработка') }}</th>
+            <th title="{{ _('Переназначенные сектора (ID 5)') }}">{{ _('Переназн.') }}</th>
+            <th title="{{ _('Нестабильные сектора, ждут переназначения (ID 197)') }}">{{ _('Нестаб.') }}</th>
+            <th title="{{ _('Неисправимые при офлайн-проверке (ID 198)') }}">{{ _('Неиспр.') }}</th>
+            <th title="{{ _('Ошибки передачи по кабелю SATA (ID 199)') }}">{{ _('CRC кабеля') }}</th>
+            <th>{{ _('Последний самотест') }}</th>
+            <th>{{ _('Тест') }}</th>
+        </tr></thead>
+        <tbody>
+        {% for d in disks %}
+        {% set g = d.growth_24h or {} %}
+        {% set st = d.self_test or {} %}
+        <tr>
+            <td class="mono"><span class="severity-dot {{ d.severity }}"></span>{{ d.device }}{% if multi_pool %}<div class="muted">{{ d.pool }}</div>{% endif %}</td>
+            <td>{{ d.model or '—' }}<div class="muted mono">{{ d.serial or '—' }}</div></td>
+            <td><span class="inline-badge {{ d.severity }}">{{ d.health or _('нет данных') }}</span>
+                {% if d.error %}<div class="muted" style="color:var(--danger)">{{ d.error }}</div>{% endif %}</td>
+            <td class="mono {% if d.temperature_c and d.temperature_c >= 50 %}warning{% endif %}">{% if d.temperature_c is not none %}{{ d.temperature_c }} °C{% else %}—{% endif %}</td>
+            <td class="mono">{{ d.power_on_hours|hours }}</td>
+            {% for key in ['reallocated_sectors', 'pending_sectors', 'offline_uncorrectable', 'udma_crc_errors'] %}
+            <td class="mono {% if g.get(key) %}danger{% elif d.get(key) %}warning{% endif %}">
+                {{ d.get(key) if d.get(key) is not none else '—' }}{% if g.get(key) %} <b>{{ _('(+{n} за сутки)', n=g.get(key)) }}</b>{% endif %}
+            </td>
+            {% endfor %}
+            <td>
+                {% if st.running %}
+                    <span class="inline-badge info">{{ _('идёт') }}{% if st.running.remaining_percent %}{{ _(', осталось {p}%', p=st.running.remaining_percent) }}{% endif %}</span>
+                {% elif st.last %}
+                    <span class="inline-badge {% if st.last.passed %}ok{% else %}danger{% endif %}">{% if st.last.passed %}{{ _('без ошибок') }}{% else %}{{ st.last.result }}{% endif %}</span>
+                    <div class="muted">{{ st.last.type }}{% if st.last.hours_ago is not none %}, {{ _('{d} назад', d=(st.last.hours_ago|hours)) }}{% endif %}</div>
+                {% else %}
+                    <span class="muted">{{ _('ни разу') }}</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if d.smart_action.can_start %}
+                    <form method="post" action="{{ url_for('nas.smart_test') }}" style="display:inline"
+                          data-confirm="{{ _('Запустить SMART-тест этого диска? Данные не меняются.') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="disk" value="{{ d.serial }}">
+                        <input type="hidden" name="test" value="short">
+                        <button type="submit" class="btn secondary btn-sm">{{ _('Короткий') }}</button>
+                    </form>
+                    <form method="post" action="{{ url_for('nas.smart_test') }}" style="display:inline"
+                          data-confirm="{{ _('Запустить длинный SMART-тест этого диска? Он может идти часами.') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="disk" value="{{ d.serial }}">
+                        <input type="hidden" name="test" value="long">
+                        <button type="submit" class="btn ghost btn-sm">{{ _('Длинный') }}</button>
+                    </form>
+                {% elif d.smart_action.pending %}
+                    <span class="muted">{{ _('запрос отправлен') }}</span>
+                {% elif d.smart_action.cooldown > 0 %}
+                    <span class="muted">{{ _('через {d}', d=(d.smart_action.cooldown|duration)) }}</span>
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    <p class="muted" style="margin-top:.75rem">{{ _('Жёлтым — значение больше нуля, красным — выросло за последние сутки или SMART сообщает об отказе. «Наработка назад» у самотеста считается по часам работы диска, а не по календарю.') }}</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

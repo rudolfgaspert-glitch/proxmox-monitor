@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Хосты') }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+{% if discovered %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">🆕 {% if discovered|length == 1 %}{{ _('В сети найден новый хост Proxmox') }}{% else %}{{ _('В сети найдены новые хосты Proxmox') }}{% endif %}</h3></div>
+    <div class="card-body">
+        <p class="muted">{{ _('Монитор сам проверяет сеть каждые 15 минут. Привяжите хост, чтобы видеть его здесь, или скройте, если он не нужен.') }}</p>
+        <table class="mini-table full">
+            <tbody>
+            {% for d in discovered %}
+            <tr>
+                <td class="mono">{{ d.ip }}</td>
+                <td>{{ d.name or '—' }}</td>
+                <td style="text-align:right;white-space:nowrap">
+                    <form method="post" action="{{ url_for('hosts.add') }}" style="display:inline;margin:0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="title" value="{{ d.title }}">
+                        <button type="submit" class="btn primary btn-sm">{{ _('Привязать') }}</button>
+                    </form>
+                    <form method="post" action="{{ url_for('hosts.discovered_hide') }}" style="display:inline;margin:0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="ip" value="{{ d.ip }}">
+                        <button type="submit" class="btn secondary btn-sm">{{ _('Скрыть') }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+<div class="card">
+    <div class="card-header">
+        <h2>{{ _('Сводная таблица хостов') }}</h2>
+        <a class="btn secondary btn-sm" href="{{ url_for('hosts.add') }}">{{ _('Добавить хост') }}</a>
+    </div>
+    <div class="card-body">
+        <table class="mini-table full">
+            <thead><tr>
+                <th>{{ _('Хост') }}</th><th>IP</th><th>{{ _('Состояние') }}</th><th>CPU</th>
+                <th>{{ _('Загрузка (1/5/15)') }}</th><th>{{ _('Память') }}</th><th>{{ _('Аптайм') }}</th>
+                <th>{{ _('Темп.') }}</th><th>{{ _('Флаги') }}</th><th>{{ _('Обновлено') }}</th>
+            </tr></thead>
+            <tbody>
+            {% for r in rows %}
+                {% set s = r.status %}
+                <tr class="{% if r.stale %}row-stale{% endif %}">
+                    <td><span class="dot {{ r.color }}"></span>
+                        <a href="{{ url_for('hosts.overview', sel='host:' ~ r.key) }}">{{ r.name }}</a></td>
+                    <td class="mono small">{{ r.ip }}</td>
+                    <td>{% if not s %}<span class="muted">{{ _('Хост не отвечает') }}</span>
+                        {% elif r.stale %}<span class="muted">{{ _('устарело') }}</span>
+                        {% elif s.flags %}<span class="bad">{% for f in s.flags %}{{ _(flag_state.get(f, f)) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                        {% else %}<span class="ok">{{ _('В норме') }}</span>{% endif %}</td>
+                    <td>{% if s and s.cpu_pct is not none %}{{ s.cpu_pct|pct }}{% else %}—{% endif %}</td>
+                    <td class="mono small">{% if s and s.load %}[{{ s.load|join(', ') }}]{% else %}—{% endif %}</td>
+                    <td>{% if s and s.mem %}{{ s.mem.used_mb|mb }} / {{ s.mem.total_mb|mb }}{% else %}—{% endif %}</td>
+                    <td>{% if s and s.uptime_s %}{{ s.uptime_s|uptime_days }}{% else %}—{% endif %}</td>
+                    <td>{% if s and s.temps_c and s.temps_c.get('cpu') is not none %}{{ s.temps_c.get('cpu') }} °C{% else %}—{% endif %}</td>
+                    <td>{% if s and s.flags %}{% for f in s.flags %}<span class="flag flag-{{ flag_severity.get(f, 'warning') }}">{{ _(flag_state.get(f, f)) }}</span>{% endfor %}{% else %}—{% endif %}</td>
+                    <td class="muted small">{% if r.age is not none %}{{ r.age|age }}{% else %}{{ _('нет данных') }}{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

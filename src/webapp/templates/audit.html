@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Журнал действий') }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Журнал действий') }}</h3></div>
+    <div class="card-body">
+        {% if check.ok %}
+        <div class="note success" data-tip="{{ _('Каждая запись хранит хеш предыдущей. Изменённая, вставленная или удалённая строка разрывает цепочку.') }}">
+            ✔ {{ _('Цепочка записей цела: {n} шт.', n=check.count) }}</div>
+        {% else %}
+        <div class="note danger">⚠ {{ _('Журнал изменён вручную: цепочка разорвана на строке {n} из {total}. Копия всех записей есть в журнале systemd CT (journalctl -u proxmox-monitor-web | grep AUDIT).', n=check.bad_line, total=check.count) }}</div>
+        {% endif %}
+        <p class="muted small">{{ _('Последние 300 действий: входы, смена пароля, снимки, настройки, NAS, привязка хостов. Пароли, токены и ключи не записываются.') }}</p>
+        {% if entries %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Время') }}</th><th>{{ _('Кто') }}</th><th>{{ _('Адрес') }}</th><th>{{ _('Действие') }}</th><th>{{ _('Подробности') }}</th></tr></thead>
+            <tbody>
+            {% for e in entries %}
+            <tr>
+                <td class="mono small">{{ e.t|dt }}</td>
+                <td>{{ e.user or '—' }}</td>
+                <td class="mono">{{ e.ip or '—' }}</td>
+                <td><span class="inline-badge {% if e.ok %}ok{% else %}danger{% endif %}">{{ _(e.label) }}</span>{% if e.new_ip %} <span class="inline-badge warning">{{ _('новый адрес') }}</span>{% endif %}</td>
+                <td class="small">
+                    {% for k in ('host', 'action', 'type', 'vmid', 'guest', 'name', 'hours', 'key', 'profile', 'disk', 'test', 'channel', 'title', 'failures') %}{% if e[k] is defined %}<span class="muted">{{ k }}=</span>{{ e[k] }} {% endif %}{% endfor %}
+                    {% if e.result %}<div class="muted">{{ e.result }}</div>{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state"><p>{{ _('Записей пока нет.') }}</p></div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

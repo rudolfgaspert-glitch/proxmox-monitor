@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Runtime state and local config
+.state/
+src/webapp/demo/.state/
+src/webapp/demo/config.json
+src/webapp/config.json
+*.log
+!src/webapp/demo/hosts/*/actions.log
+# Build output
+dist/
+*.tar.gz
+installer/tests/dry-run.txt
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

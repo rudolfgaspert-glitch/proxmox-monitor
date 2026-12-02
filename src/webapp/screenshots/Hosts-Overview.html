@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Обзор · Хосты · Proxmox Monitor</title>
+    <link rel="stylesheet" href="../static/css/style.css">
+    
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="/" class="brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M8 21h8"></path>
+                    <path d="M12 17v4"></path>
+                </svg>
+                <span>Proxmox Monitor</span>
+            </a>
+
+            
+            <div class="section-switch" role="group" aria-label="Разделы">
+                
+                <a href="/hosts/" class="section-btn active">
+                    <span class="dot red" title="Состояние раздела"></span>
+                    Хосты
+                </a>
+                
+                <a href="/nas/" class="section-btn ">
+                    <span class="dot yellow" title="Состояние раздела"></span>
+                    NAS
+                </a>
+                
+            </div>
+            
+
+            
+            <nav class="tabs">
+                
+                <a href="/hosts/" class="active">Обзор</a>
+                
+                <a href="/hosts/alerts" class="">Тревоги</a>
+                
+                <a href="/hosts/events" class="">События</a>
+                
+                <a href="/hosts/hosts" class="">Хосты</a>
+                
+            </nav>
+            
+        </div>
+
+        <div class="topbar-right">
+            <span class="lang-switch" title="Язык">
+                
+                <b>RU</b>
+                
+                <a href="/lang/en?next=/hosts/">EN</a>
+                
+                <a href="/lang/zh?next=/hosts/">中文</a>
+                
+            </span>
+            
+            <span class="user">admin</span>
+            <a href="/change-password" class="btn ghost btn-sm">Сменить пароль</a>
+            <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                <button type="submit" class="btn ghost btn-sm">Выйти</button>
+            </form>
+            
+        </div>
+    </header>
+
+    <main class="container">
+        
+            
+        
+        
+
+
+<div class="alert-bar">
+    
+        
+        <a class="alert-chip sev-danger" href="/hosts/?sel=host:pve"
+   title="Аппаратная ошибка (MCE) за последние 10 минут. Проверить железо: память (memtest), CPU, питание. MCE = Machine Check Exception. — Кликните для перехода к объекту">
+    <span class="chip-flag">Ошибки памяти (MCE)</span>
+    <span class="chip-object">pve</span>
+    <span class="chip-host">@pve</span>
+</a>
+        
+        <a class="alert-chip sev-danger" href="/hosts/?sel=ct:pve:110:qbittorrent"
+   title="Зацикливание: ≥90% одного ядра ≥30 мин при нулевом диске. Проверить процесс/контейнер, перезагрузить при необходимости. — Кликните для перехода к объекту">
+    <span class="chip-flag">Зацикливание CPU (loop)</span>
+    <span class="chip-object">qbittorrent</span>
+    <span class="chip-host">@pve</span>
+</a>
+        
+    
+</div>
+
+<div class="workspace">
+    <aside class="tree panel">
+        <div class="panel-title">Дерево</div>
+        <ul class="tree-list">
+            
+            <li class="tree-node depth-0">
+                <a href="/hosts/?sel=host:pve" class="tree-link active">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-host">Хост</span>
+                    <span class="tree-name">pve</span>
+                    <span class="flag flag-danger" title="Аппаратная ошибка (MCE) за последние 10 минут. Проверить железо: память (memtest), CPU, питание. MCE = Machine Check Exception.">Ошибки памяти (MCE)</span>
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-1">
+                <a href="/hosts/?sel=guest:pve:110" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-guest">LXC</span>
+                    <span class="tree-name">arr</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-2">
+                <a href="/hosts/?sel=ct:pve:110:qbittorrent" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-ct">Docker</span>
+                    <span class="tree-name">qbittorrent</span>
+                    <span class="flag flag-danger" title="Зацикливание: ≥90% одного ядра ≥30 мин при нулевом диске. Проверить процесс/контейнер, перезагрузить при необходимости.">Зацикливание CPU (loop)</span>
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-2">
+                <a href="/hosts/?sel=ct:pve:110:sonarr" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-ct">Docker</span>
+                    <span class="tree-name">sonarr</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-1">
+                <a href="/hosts/?sel=guest:pve:100" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-guest">ВМ</span>
+                    <span class="tree-name">win10</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-0">
+                <a href="/hosts/?sel=host:pve300" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-host">Хост</span>
+                    <span class="tree-name">pve300</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-1">
+                <a href="/hosts/?sel=guest:pve300:120" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-guest">LXC</span>
+                    <span class="tree-name">nextcloud</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-2">
+                <a href="/hosts/?sel=ct:pve300:120:nextcloud" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-ct">Docker</span>
+                    <span class="tree-name">nextcloud</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-1">
+                <a href="/hosts/?sel=guest:pve300:101" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-guest">ВМ</span>
+                    <span class="tree-name">debian-builder</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+            <li class="tree-node depth-0">
+                <a href="/hosts/?sel=host:pve200" class="tree-link ">
+                    <span class="dot gray"></span>
+                    <span class="kind kind-host">Хост</span>
+                    <span class="tree-name">pve200</span>
+                    
+                    
+                        <span class="stale-tag">устарело</span>
+                    
+                </a>
+            </li>
+            
+        </ul>
+        <p class="tree-note">Серый — нет данных или данные старше 3 минут.</p>
+    </aside>
+
+    <section class="detail panel">
+        
+        <div class="detail-head">
+            <span class="dot big gray"></span>
+            <h1>pve</h1>
+            <span class="kind">Хост</span>
+            <span class="muted mono">10.0.0.11</span>
+        </div>
+
+        
+        
+        <div class="note warning">⚠ Данные устарели — последнее обновление 9 мин 2 с назад</div>
+        
+        
+
+        
+            
+            <div class="stat-grid">
+                <div class="stat"><div class="stat-label">Состояние</div>
+                    <div class="stat-value">
+                        Ошибки памяти (MCE)
+                        
+                            
+                            <span class="flag flag-danger" title="Аппаратная ошибка (MCE) за последние 10 минут. Проверить железо: память (memtest), CPU, питание. MCE = Machine Check Exception.">host-mce</span>
+                            
+                        
+                    </div></div>
+                <div class="stat"><div class="stat-label">CPU</div>
+                    <div class="stat-value">9.1%</div>
+                    <div class="muted">Нагрузка: [1.1, 1.3, 1.2]</div></div>
+                <div class="stat"><div class="stat-label">Ядра</div>
+                    <div class="stat-value">12</div></div>
+                <div class="stat"><div class="stat-label">Память</div>
+                    <div class="stat-value">39,1 ГиБ / 125 ГиБ</div>
+                    <div class="progress"><div style="width:31.2%"></div></div></div>
+                <div class="stat"><div class="stat-label">Аптайм</div>
+                    <div class="stat-value">14 дней</div></div>
+                <div class="stat"><div class="stat-label">Температура</div>
+                    <div class="stat-value">
+                        54 °C
+                        
+                    </div></div>
+            </div>
+
+            
+            <div class="sub-block">
+                <h3>ECC по планкам</h3>
+                <table class="mini-table">
+                    <thead><tr><th>Слот</th><th>Серийный №</th><th>CE</th><th>UE</th></tr></thead>
+                    <tbody>
+                    
+                        <tr class="ecc-ce">
+                            <td class="mono">D1</td>
+                            <td class="mono">2DC85749</td>
+                            <td>5</td>
+                            <td>0</td>
+                        </tr>
+                    
+                        <tr class="">
+                            <td class="mono">D2</td>
+                            <td class="mono">2DC85751</td>
+                            <td>0</td>
+                            <td>0</td>
+                        </tr>
+                    
+                    </tbody>
+                </table>
+            </div>
+            
+
+            
+
+            
+            <div class="sub-block">
+                <h3>События ядра за 10 минут</h3>
+                <div class="inline-stats">
+                    <span>OOM: <b class="">0</b></span>
+                    <span>MCE: <b class="bad">3</b></span>
+                    <span>hung_task: <b class="">0</b></span>
+                </div>
+            </div>
+            
+
+        
+
+        
+        <div class="sub-block">
+            <h3>Флаги</h3>
+            <ul class="flag-list">
+                
+                <li><span class="flag flag-danger" title="Аппаратная ошибка (MCE) за последние 10 минут. Проверить железо: память (memtest), CPU, питание. MCE = Machine Check Exception.">Ошибки памяти (MCE)</span> <span class="muted">Аппаратная ошибка (MCE) за последние 10 минут. Проверить железо: память (memtest), CPU, питание. MCE = Machine Check Exception.</span></li>
+                
+            </ul>
+        </div>
+        
+
+        
+        <div class="sub-block chart-block">
+            <h3>CPU за последний час</h3>
+            <svg class="cpu-spark" viewBox="0 0 640 120" preserveAspectRatio="none" role="img" aria-label="CPU последний час"><line x1="6" y1="114" x2="634" y2="114" stroke="#334155" stroke-width="1"/><polygon points="6.0,114.0 6.0,54.2 58.3,46.5 110.7,33.0 163.0,37.8 215.3,26.2 267.7,12.7 320.0,19.5 372.3,6.0 424.7,17.6 477.0,23.4 529.3,30.1 581.7,18.5 634.0,26.2 634.0,114.0" fill="rgba(139,92,246,0.18)"/><polyline points="6.0,54.2 58.3,46.5 110.7,33.0 163.0,37.8 215.3,26.2 267.7,12.7 320.0,19.5 372.3,6.0 424.7,17.6 477.0,23.4 529.3,30.1 581.7,18.5 634.0,26.2" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><text x="6" y="16" fill="#94a3b8" font-size="11">11%</text></svg>
+        </div>
+        
+
+        
+    </section>
+</div>
+
+
+    </main>
+
+    <footer class="footer">
+        <p>Proxmox Monitor — только просмотр</p>
+    </footer>
+
+    <script src="../static/js/main.js"></script>
+    
+</body>
+</html>

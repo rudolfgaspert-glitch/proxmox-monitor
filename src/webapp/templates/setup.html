@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Первый вход') }} · Proxmox Monitor{% endblock %}
+{% block content %}
+<div class="auth-page">
+    <h1 class="auth-title">{{ _('Первый вход') }}</h1>
+    <p class="auth-subtitle">{{ _('Задайте имя пользователя и пароль (пароль не короче {n} символов)', n=min_length) }}</p>
+    {% if error %}<div class="note danger">{{ error }}</div>{% endif %}
+    <form method="post" class="auth-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-group">
+            <label for="setup_code">{{ _('Одноразовый код настройки') }}</label>
+            <input type="text" id="setup_code" name="setup_code" autocomplete="off" required autofocus>
+            <span class="hint">{{ _('Код печатает установщик в консоли (в демо — run.py --demo). Без кода задать пароль нельзя.') }}</span>
+            <span class="hint">
+                {{ _('Код можно найти на хосте командой:') }}
+                <code class="mono">grep "SETUP CODE" /var/log/proxmox-monitor/install.log | tail -1</code>.
+                {{ _('Если код утерян или истёк: удалите файл /var/lib/proxmox-monitor/setup_code в контейнере — новый код создастся при следующем открытии /setup; либо выполните на хосте install.sh reset-setup-code и он напечатает новый код.') }}
+            </span>
+        </div>
+        <div class="form-group">
+            <label for="username">{{ _('Имя пользователя') }}</label>
+            <input type="text" id="username" name="username" autocomplete="username" required>
+            <span class="hint">{{ _('Имя пользователя не зашито в код, задаётся сейчас') }}</span>
+        </div>
+        <div class="form-group">
+            <label for="password">{{ _('Пароль') }}</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" required minlength="{{ min_length }}">
+            <span class="hint">{{ _('Минимум {n} символов', n=min_length) }}</span>
+        </div>
+        <div class="form-group">
+            <label for="confirm">{{ _('Подтвердите пароль') }}</label>
+            <input type="password" id="confirm" name="confirm" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn primary">{{ _('Задать и войти') }}</button>
+    </form>
+</div>
+{% endblock %}

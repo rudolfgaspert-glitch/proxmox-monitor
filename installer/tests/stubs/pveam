@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+state="$(stub_state)"
+case "${1:-}" in
+    list)
+        if [[ -f "$state/template.downloaded" ]]; then
+            echo "local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst 2026-11-28 300.00MB"
+            echo "local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst 2026-11-01 250.00MB"
+        else
+            echo "TEMPLATE STORAGE SIZE"
+        fi
+        ;;
+    available|--section\ system)
+        echo "system debian-13-standard_13.6-1_amd64.tar.zst amd64"
+        echo "system debian-13-standard_13.1-2_amd64.tar.zst amd64"
+        ;;
+    download)
+        touch "$state/template.downloaded"
+        ;;
+    update)
+        ;;
+esac
+exit 0

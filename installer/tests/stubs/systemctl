@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+exit 0

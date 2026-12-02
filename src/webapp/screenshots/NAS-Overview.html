@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Обзор · NAS · Proxmox Monitor</title>
+    <link rel="stylesheet" href="../static/css/style.css">
+    <meta http-equiv="refresh" content="120">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="/" class="brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M8 21h8"></path>
+                    <path d="M12 17v4"></path>
+                </svg>
+                <span>Proxmox Monitor</span>
+            </a>
+
+            
+            <div class="section-switch" role="group" aria-label="Разделы">
+                
+                <a href="/hosts/" class="section-btn ">
+                    <span class="dot red" title="Состояние раздела"></span>
+                    Хосты
+                </a>
+                
+                <a href="/nas/" class="section-btn active">
+                    <span class="dot yellow" title="Состояние раздела"></span>
+                    NAS
+                </a>
+                
+            </div>
+            
+
+            
+            <nav class="tabs">
+                
+                <a href="/nas/" class="active">Обзор</a>
+                
+                <a href="/nas/disks" class="">Диски</a>
+                
+                <a href="/nas/snapshots" class="">Снимки</a>
+                
+                <a href="/nas/folders" class="">Папки</a>
+                
+                <a href="/nas/network" class="">Сеть</a>
+                
+                <a href="/nas/alerts" class="">Уведомления</a>
+                
+            </nav>
+            
+        </div>
+
+        <div class="topbar-right">
+            <span class="lang-switch" title="Язык">
+                
+                <b>RU</b>
+                
+                <a href="/lang/en?next=/nas/">EN</a>
+                
+                <a href="/lang/zh?next=/nas/">中文</a>
+                
+            </span>
+            
+            <span class="user">admin</span>
+            <a href="/change-password" class="btn ghost btn-sm">Сменить пароль</a>
+            <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                <button type="submit" class="btn ghost btn-sm">Выйти</button>
+            </form>
+            
+        </div>
+    </header>
+
+    <main class="container">
+        
+            
+        
+        
+
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-body">
+        
+            
+            <div class="note warning">⚠ Диск /dev/sdb: есть переназначенные/нестабильные сектора — см. «Диски».</div>
+            
+        
+    </div>
+</div>
+
+
+<div class="grid grid-4" style="margin-bottom:1.5rem">
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">Пул tank</div>
+        <div class="stat-value success">ONLINE</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">Занято / всего</div>
+        <div class="stat-value" style="font-size:1.15rem">9,0 ТиБ / 14,6 ТиБ</div>
+        <div class="progress" style="height:8px;margin-top:.5rem"><div class="progress-bar ok" style="width:62.0%"></div></div>
+        <div class="muted">62.0% · свободно 5,5 ТиБ</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">Ошибки данных</div>
+        <div class="stat-value success" style="font-size:1.15rem">Нет</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">Последняя проверка пула</div>
+        
+        <div class="stat-value" style="font-size:1.15rem">23.11.2026 02:12</div>
+        <div class="muted">Проверка (scrub), ошибок: 0</div>
+        
+    </div></div>
+</div>
+
+
+<div class="grid grid-2" style="margin-bottom:1.5rem">
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Диски</h3><a href="/nas/disks" class="btn ghost btn-sm">Подробно →</a></div>
+        <div class="card-body">
+            
+            <div class="table-wrap"><table>
+                <thead><tr><th>Диск</th><th>Модель</th><th>Темп.</th><th>Наработка</th><th>SMART</th></tr></thead>
+                <tbody>
+                
+                <tr>
+                    <td class="mono"><span class="severity-dot ok"></span>/dev/sda</td>
+                    <td>WDC WD40EFRX-68N32N0</td>
+                    <td class="mono">34 °C</td>
+                    <td class="mono">31 000 ч (≈3,5 г.)</td>
+                    <td><span class="inline-badge ok">PASSED</span></td>
+                </tr>
+                
+                <tr>
+                    <td class="mono"><span class="severity-dot warning"></span>/dev/sdb</td>
+                    <td>WDC WD40EFRX-68N32N0</td>
+                    <td class="mono">36 °C</td>
+                    <td class="mono">32 800 ч (≈3,7 г.)</td>
+                    <td><span class="inline-badge warning">PASSED</span></td>
+                </tr>
+                
+                <tr>
+                    <td class="mono"><span class="severity-dot ok"></span>/dev/sdc</td>
+                    <td>WDC WD40EFRX-68N32N0</td>
+                    <td class="mono">33 °C</td>
+                    <td class="mono">30 500 ч (≈3,5 г.)</td>
+                    <td><span class="inline-badge ok">PASSED</span></td>
+                </tr>
+                
+                <tr>
+                    <td class="mono"><span class="severity-dot ok"></span>/dev/sdd</td>
+                    <td>WDC WD40EFRX-68N32N0</td>
+                    <td class="mono">35 °C</td>
+                    <td class="mono">29 900 ч (≈3,4 г.)</td>
+                    <td><span class="inline-badge ok">PASSED</span></td>
+                </tr>
+                
+                </tbody>
+            </table></div>
+            
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Снимки и Samba</h3></div>
+        <div class="card-body">
+            <div class="grid grid-2" style="gap:.75rem">
+                <div><div class="stat-label">Снимков</div><div class="stat-value">4</div><div class="muted">занимают 4,0 ГиБ</div></div>
+                <div><div class="stat-label">Последний снимок</div><div class="stat-value" style="font-size:1rem">27.11.2026 02:00</div></div>
+                
+                <div><div class="stat-label">Samba (на хосте, 10.0.0.12)</div>
+                    <div class="stat-value success" style="font-size:1.15rem">Работает</div></div>
+                <div><div class="stat-label">Подключено сейчас</div><div class="stat-value">1</div>
+                    <div class="muted">TV</div></div>
+                
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+
+
+    </main>
+
+    <footer class="footer">
+        <p>Proxmox Monitor — только просмотр</p>
+    </footer>
+
+    <script src="../static/js/main.js"></script>
+    
+</body>
+</html>

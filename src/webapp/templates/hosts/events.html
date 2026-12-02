@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ _('События') }} · {{ _('Хосты') }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header"><h2>{{ _('События сторожа (actions.log)') }}</h2></div>
+    <div class="card-body">
+        <p class="muted">{{ _('Что сторож сделал или сделал бы в dry-run.') }}</p>
+        {% if events %}
+        <table class="mini-table full">
+            <thead><tr>
+                <th>{{ _('Время') }}</th><th>{{ _('Хост') }}</th><th>{{ _('Действие') }}</th><th>{{ _('Режим') }}</th>
+            </tr></thead>
+            <tbody>
+            {% for e in events %}
+                <tr>
+                    <td class="mono small">{{ e.ts or '—' }}</td>
+                    <td>{{ e.host }}<span class="muted mono"> · {{ e.host_ip }}</span></td>
+                    <td class="mono small">{{ e.text }}</td>
+                    <td>{% if e.backup %}<span class="flag flag-warning">vzdump</span>{% elif e.dry_run %}<span class="flag flag-warning">dry-run</span>{% else %}<span class="flag flag-ok">{{ _('Действовал') }}</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state">{{ _('Событий нет') }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

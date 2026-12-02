@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+if [[ "${PM_FIREWALL_ENABLED:-0}" == "1" ]]; then
+    echo "Status: enabled"
+else
+    echo "Status: disabled"
+fi

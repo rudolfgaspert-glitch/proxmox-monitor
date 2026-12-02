@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Обзор') }} · NAS · Proxmox Monitor{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="120">{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="card"><div class="card-body"><div class="empty-state">
+    <h2>{{ _('Нет данных') }}</h2>
+    <p>{{ error }}</p>
+</div></div></div>
+{% else %}
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-body">
+        {% if problems %}
+            {% for p in problems %}
+            <div class="note {{ p.level }}">{% if p.level == 'danger' %}⛔{% else %}⚠{% endif %} {{ _(p.text, **p.kw) }}</div>
+            {% endfor %}
+        {% else %}
+            <div class="note ok">{{ _('✓ Всё в порядке: пул ONLINE, ошибок нет, диски без замечаний.') }}</div>
+        {% endif %}
+    </div>
+</div>
+
+{% for pool in pools %}
+<div class="grid grid-4" style="margin-bottom:1.5rem">
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">{{ _('Пул {name}', name=pool.name) }}</div>
+        <div class="stat-value {% if pool.ok %}success{% else %}danger{% endif %}">{{ pool.state }}</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">{{ _('Занято / всего') }}</div>
+        <div class="stat-value" style="font-size:1.15rem">{{ pool.allocated }} / {{ pool.size }}</div>
+        <div class="progress" style="height:8px;margin-top:.5rem"><div class="progress-bar {% if pool.capacity_pct > 90 %}danger{% elif pool.capacity_pct > 80 %}warning{% else %}ok{% endif %}" style="width:{{ pool.capacity_pct }}%"></div></div>
+        <div class="muted">{{ _('{pct}% · свободно {free}', pct=pool.capacity_pct, free=pool.free) }}</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">{{ _('Ошибки данных') }}</div>
+        <div class="stat-value {% if pool.errors_ok %}success{% else %}danger{% endif %}" style="font-size:1.15rem">{% if pool.errors_ok %}{{ _('Нет') }}{% else %}{{ pool.errors or '—' }}{% endif %}</div>
+    </div></div>
+    <div class="card stat"><div class="card-body">
+        <div class="stat-label">{{ _('Последняя проверка пула') }}</div>
+        {% if pool.scan.state == 'in_progress' %}
+        <div class="stat-value warning" style="font-size:1.15rem">{{ _(pool.scan_kind) }}: {{ pool.scan.progress or '?' }}%</div>
+        {% else %}
+        <div class="stat-value" style="font-size:1.15rem">{{ pool.scan.finished_at|dt if pool.scan else '—' }}</div>
+        <div class="muted">{{ _(pool.scan_kind) }}{% if pool.scan and pool.scan.errors is not none %}{{ _(', ошибок: {n}', n=pool.scan.errors) }}{% endif %}</div>
+        {% endif %}
+    </div></div>
+</div>
+{% endfor %}
+
+<div class="grid grid-2" style="margin-bottom:1.5rem">
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">{{ _('Диски') }}</h3><a href="{{ url_for('nas.disks') }}" class="btn ghost btn-sm">{{ _('Подробно →') }}</a></div>
+        <div class="card-body">
+            {% if disks %}
+            <div class="table-wrap"><table>
+                <thead><tr><th>{{ _('Диск') }}</th><th>{{ _('Модель') }}</th><th>{{ _('Темп.') }}</th><th>{{ _('Наработка') }}</th><th>SMART</th></tr></thead>
+                <tbody>
+                {% for d in disks %}
+                <tr>
+                    <td class="mono"><span class="severity-dot {{ d.severity }}"></span>{{ d.device }}{% if pools|length > 1 %}<div class="muted">{{ d.pool }}</div>{% endif %}</td>
+                    <td>{{ d.model or '—' }}</td>
+                    <td class="mono">{% if d.temperature_c is not none %}{{ d.temperature_c }} °C{% else %}—{% endif %}</td>
+                    <td class="mono">{{ d.power_on_hours|hours }}</td>
+                    <td><span class="inline-badge {{ d.severity }}">{{ d.health or _('нет данных') }}</span></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% else %}
+            <div class="empty-state">{{ _('Диски пула не найдены') }}</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">{{ _('Снимки и Samba') }}</h3></div>
+        <div class="card-body">
+            <div class="grid grid-2" style="gap:.75rem">
+                <div><div class="stat-label">{{ _('Снимков') }}</div><div class="stat-value">{{ snapshots.count }}</div><div class="muted">{{ _('занимают {size}', size=snapshots.used) }}</div></div>
+                <div><div class="stat-label">{{ _('Последний снимок') }}</div><div class="stat-value" style="font-size:1rem">{{ snapshots.newest_at|dt }}</div></div>
+                {% if samba %}
+                <div><div class="stat-label">Samba ({% if samba.where == 'host' %}{{ _('на хосте') }}{% else %}CT {{ samba.ct_id }}{% endif %}, {{ samba.ip or '?' }})</div>
+                    <div class="stat-value {% if samba.smbd_active %}success{% else %}danger{% endif %}" style="font-size:1.15rem">{% if samba.smbd_active %}{{ _('Работает') }}{% else %}{{ _('Не работает') }}{% endif %}</div></div>
+                <div><div class="stat-label">{{ _('Подключено сейчас') }}</div><div class="stat-value">{{ samba.sessions|length }}</div>
+                    <div class="muted">{{ samba.sessions|map(attribute='machine')|unique|join(', ') }}</div></div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% for pool in pools if pool.note %}
+<div class="card" style="margin-bottom:1rem"><div class="card-body muted">{{ pool.name }} — {{ _('Сообщение ZFS: {note}', note=pool.note) }}
+    {% if 'features are not enabled' in pool.note %}<br>{{ _('Это не ошибка: в пуле не включены новые функции. Не выполняйте {cmd} — иначе пул перестанет читаться старым TrueNAS.', cmd=Markup('<code>zpool upgrade</code>')) }}{% endif %}</div></div>
+{% endfor %}
+
+{% endif %}
+{% endblock %}

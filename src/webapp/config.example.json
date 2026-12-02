@@ -1,0 +1,33 @@
+{
+  "app": {
+    "state_dir": "/var/lib/proxmox-monitor",
+    "auth_file": "/etc/proxmox-monitor/auth.json",
+    "secret": null,
+    "secure_cookie": false,
+    "reset_hint": "sudo python3 run.py --reset-password",
+    "page_url": "http://10.0.0.11:8090",
+    "allowed_networks": [
+      "127.0.0.0/8", "::1/128",
+      "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+      "fc00::/7", "fe80::/10"
+    ]
+  },
+  "hosts": {
+    "data_root": "/var/lib/host-monitor-web",
+    "stale_seconds": 180,
+    "items": [
+      {"key": "pve", "ip": "10.0.0.11", "title": "pve"},
+      {"key": "pve300", "ip": "10.0.0.12", "title": "pve300"},
+      {"key": "pve200", "ip": "10.0.0.13", "title": "pve200"},
+      {"key": "pve199", "ip": "10.0.0.14", "title": "pve199"}
+    ]
+  },
+  "nas": {
+    "status_json": "/var/lib/nas-monitor/status.json",
+    "smart_state": "/var/lib/nas-monitor/smart_test.json",
+    "requests_dir": "/var/lib/nas-monitor-requests",
+    "shares_root": "/mnt/shares",
+    "alerts_file": "/etc/nas-monitor/alerts.json",
+    "stale_seconds": 900
+  }
+}

@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Диски · NAS · Proxmox Monitor</title>
+    <link rel="stylesheet" href="../static/css/style.css">
+    
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="/" class="brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M8 21h8"></path>
+                    <path d="M12 17v4"></path>
+                </svg>
+                <span>Proxmox Monitor</span>
+            </a>
+
+            
+            <div class="section-switch" role="group" aria-label="Разделы">
+                
+                <a href="/hosts/" class="section-btn ">
+                    <span class="dot red" title="Состояние раздела"></span>
+                    Хосты
+                </a>
+                
+                <a href="/nas/" class="section-btn active">
+                    <span class="dot yellow" title="Состояние раздела"></span>
+                    NAS
+                </a>
+                
+            </div>
+            
+
+            
+            <nav class="tabs">
+                
+                <a href="/nas/" class="">Обзор</a>
+                
+                <a href="/nas/disks" class="active">Диски</a>
+                
+                <a href="/nas/snapshots" class="">Снимки</a>
+                
+                <a href="/nas/folders" class="">Папки</a>
+                
+                <a href="/nas/network" class="">Сеть</a>
+                
+                <a href="/nas/alerts" class="">Уведомления</a>
+                
+            </nav>
+            
+        </div>
+
+        <div class="topbar-right">
+            <span class="lang-switch" title="Язык">
+                
+                <b>RU</b>
+                
+                <a href="/lang/en?next=/nas/disks">EN</a>
+                
+                <a href="/lang/zh?next=/nas/disks">中文</a>
+                
+            </span>
+            
+            <span class="user">admin</span>
+            <a href="/change-password" class="btn ghost btn-sm">Сменить пароль</a>
+            <form method="post" action="/logout">
+                <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                <button type="submit" class="btn ghost btn-sm">Выйти</button>
+            </form>
+            
+        </div>
+    </header>
+
+    <main class="container">
+        
+            
+        
+        
+
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header">
+        <h3 class="card-title">SMART-тест диска</h3>
+    </div>
+    <div class="card-body">
+        <p class="muted">Короткий тест (~2 минуты) проверяет электронику и поверхность; длинный — всю поверхность (может идти часами). Данные не меняются, NAS продолжает работать. Запрос — только серийник диска и тип теста; не чаще раза в 6 часов на диск.</p>
+        
+        
+        
+    </div>
+</div>
+
+
+<div class="card">
+    <div class="card-body">
+    <div class="table-wrap"><table>
+        <thead><tr>
+            <th>Диск</th><th>Модель / серийный №</th><th>SMART</th><th>Темп.</th><th>Наработка</th>
+            <th title="Переназначенные сектора (ID 5)">Переназн.</th>
+            <th title="Нестабильные сектора, ждут переназначения (ID 197)">Нестаб.</th>
+            <th title="Неисправимые при офлайн-проверке (ID 198)">Неиспр.</th>
+            <th title="Ошибки передачи по кабелю SATA (ID 199)">CRC кабеля</th>
+            <th>Последний самотест</th>
+            <th>Тест</th>
+        </tr></thead>
+        <tbody>
+        
+        
+        
+        <tr>
+            <td class="mono"><span class="severity-dot ok"></span>/dev/sda</td>
+            <td>WDC WD40EFRX-68N32N0<div class="muted mono">WD-WCC7K0000001</div></td>
+            <td><span class="inline-badge ok">PASSED</span>
+                </td>
+            <td class="mono ">34 °C</td>
+            <td class="mono">31 000 ч (≈3,5 г.)</td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td>
+                
+                    <span class="inline-badge ok">без ошибок</span>
+                    <div class="muted">Short offline, 10 ч назад</div>
+                
+            </td>
+            <td>
+                
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить SMART-тест этого диска? Данные не меняются.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000001">
+                        <input type="hidden" name="test" value="short">
+                        <button type="submit" class="btn secondary btn-sm">Короткий</button>
+                    </form>
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить длинный SMART-тест этого диска? Он может идти часами.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000001">
+                        <input type="hidden" name="test" value="long">
+                        <button type="submit" class="btn ghost btn-sm">Длинный</button>
+                    </form>
+                
+            </td>
+        </tr>
+        
+        
+        
+        <tr>
+            <td class="mono"><span class="severity-dot warning"></span>/dev/sdb</td>
+            <td>WDC WD40EFRX-68N32N0<div class="muted mono">WD-WCC7K0000002</div></td>
+            <td><span class="inline-badge warning">PASSED</span>
+                </td>
+            <td class="mono ">36 °C</td>
+            <td class="mono">32 800 ч (≈3,7 г.)</td>
+            
+            <td class="mono warning">
+                2
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td>
+                
+                    <span class="inline-badge ok">без ошибок</span>
+                    <div class="muted">Short offline, 2 ч назад</div>
+                
+            </td>
+            <td>
+                
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить SMART-тест этого диска? Данные не меняются.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000002">
+                        <input type="hidden" name="test" value="short">
+                        <button type="submit" class="btn secondary btn-sm">Короткий</button>
+                    </form>
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить длинный SMART-тест этого диска? Он может идти часами.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000002">
+                        <input type="hidden" name="test" value="long">
+                        <button type="submit" class="btn ghost btn-sm">Длинный</button>
+                    </form>
+                
+            </td>
+        </tr>
+        
+        
+        
+        <tr>
+            <td class="mono"><span class="severity-dot ok"></span>/dev/sdc</td>
+            <td>WDC WD40EFRX-68N32N0<div class="muted mono">WD-WCC7K0000003</div></td>
+            <td><span class="inline-badge ok">PASSED</span>
+                </td>
+            <td class="mono ">33 °C</td>
+            <td class="mono">30 500 ч (≈3,5 г.)</td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td>
+                
+                    <span class="inline-badge ok">без ошибок</span>
+                    <div class="muted">Short offline, 9 ч назад</div>
+                
+            </td>
+            <td>
+                
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить SMART-тест этого диска? Данные не меняются.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000003">
+                        <input type="hidden" name="test" value="short">
+                        <button type="submit" class="btn secondary btn-sm">Короткий</button>
+                    </form>
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить длинный SMART-тест этого диска? Он может идти часами.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000003">
+                        <input type="hidden" name="test" value="long">
+                        <button type="submit" class="btn ghost btn-sm">Длинный</button>
+                    </form>
+                
+            </td>
+        </tr>
+        
+        
+        
+        <tr>
+            <td class="mono"><span class="severity-dot ok"></span>/dev/sdd</td>
+            <td>WDC WD40EFRX-68N32N0<div class="muted mono">WD-WCC7K0000004</div></td>
+            <td><span class="inline-badge ok">PASSED</span>
+                </td>
+            <td class="mono ">35 °C</td>
+            <td class="mono">29 900 ч (≈3,4 г.)</td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td class="mono ">
+                0
+            </td>
+            
+            <td>
+                
+                    <span class="inline-badge ok">без ошибок</span>
+                    <div class="muted">Short offline, 11 ч назад</div>
+                
+            </td>
+            <td>
+                
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить SMART-тест этого диска? Данные не меняются.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000004">
+                        <input type="hidden" name="test" value="short">
+                        <button type="submit" class="btn secondary btn-sm">Короткий</button>
+                    </form>
+                    <form method="post" action="/nas/smart-test" style="display:inline"
+                          data-confirm="Запустить длинный SMART-тест этого диска? Он может идти часами.">
+                        <input type="hidden" name="csrf_token" value="f23496c3bda6f30386260179bc647cea4031aa6266bf4f0e6cf1eec7d18ff68e">
+                        <input type="hidden" name="disk" value="WD-WCC7K0000004">
+                        <input type="hidden" name="test" value="long">
+                        <button type="submit" class="btn ghost btn-sm">Длинный</button>
+                    </form>
+                
+            </td>
+        </tr>
+        
+        </tbody>
+    </table></div>
+    <p class="muted" style="margin-top:.75rem">Жёлтым — значение больше нуля, красным — выросло за последние сутки или SMART сообщает об отказе. «Наработка назад» у самотеста считается по часам работы диска, а не по календарю.</p>
+    </div>
+</div>
+
+
+    </main>
+
+    <footer class="footer">
+        <p>Proxmox Monitor — только просмотр</p>
+    </footer>
+
+    <script src="../static/js/main.js"></script>
+    
+</body>
+</html>

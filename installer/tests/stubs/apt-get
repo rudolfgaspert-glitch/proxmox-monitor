@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+echo "FAIL: apt-get must never run on the Proxmox host" >&2
+exit 1

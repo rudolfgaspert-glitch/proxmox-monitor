@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "host": "pve200",
+  "cluster": {
+    "name": "lab"
+  },
+  "ip": "10.0.0.13",
+  "collected_at": "2026-12-01T14:24:14+01:00",
+  "uptime_s": 604800,
+  "cpu_pct": 4.0,
+  "load": [
+    0.2,
+    0.3,
+    0.3
+  ],
+  "cores": 4,
+  "mem": {
+    "total_mb": 32000,
+    "used_mb": 6000
+  },
+  "temps_c": {
+    "cpu": 48
+  },
+  "ecc": [],
+  "failed_units": [],
+  "kernel_events_10m": {
+    "oom": 0,
+    "mce": 0,
+    "hung_task": 0
+  },
+  "guests": [],
+  "flags": [],
+  "cpu_model": "Intel(R) Core(TM) i7-10710U CPU @ 1.10GHz",
+  "inventory": [
+    {
+      "type": "lxc",
+      "id": 199,
+      "name": "old-test",
+      "status": "stopped"
+    }
+  ],
+  "storages": [
+    {
+      "name": "local",
+      "type": "dir",
+      "active": true,
+      "total_gb": 93.9,
+      "used_gb": 16.9,
+      "pct": 18.0
+    },
+    {
+      "name": "local-lvm",
+      "type": "lvmthin",
+      "active": true,
+      "total_gb": 363.9,
+      "used_gb": 67.0,
+      "pct": 18.4
+    }
+  ],
+  "allocation": {
+    "vcpus_running": 16,
+    "vcpus_all": 24,
+    "mem_mb_running": 27648,
+    "mem_mb_all": 35840,
+    "guests_running": 0,
+    "guests_stopped": 1,
+    "host_threads": 4,
+    "host_mem_mb": 32000
+  },
+  "snapshots": [
+    {
+      "type": "lxc",
+      "id": 199,
+      "guest": "old-test",
+      "name": "pm-20261127-101500",
+      "ts": "2026-11-27T10:15:00+00:00",
+      "by_monitor": true
+    },
+    {
+      "type": "lxc",
+      "id": 199,
+      "guest": "old-test",
+      "name": "before-upgrade",
+      "ts": "2026-10-01T09:00:00+00:00",
+      "by_monitor": false
+    }
+  ],
+  "backups": {
+    "last": {
+      "199": {
+        "ts": "2026-11-27T02:00:00+00:00",
+        "storage": "local"
+      },
+      "0": {
+        "ts": "2026-11-01T02:00:00+00:00",
+        "storage": "local"
+      }
+    },
+    "failed": []
+  },
+  "network": [
+    {
+      "name": "nic0",
+      "kind": "nic",
+      "up": true,
+      "speed_mbps": 1000,
+      "rx_errors": 0,
+      "tx_errors": 0,
+      "rx_dropped": 0,
+      "tx_dropped": 0,
+      "carrier_changes": 1,
+      "mtu": 1500
+    },
+    {
+      "name": "enp2s0f0",
+      "kind": "nic",
+      "up": false,
+      "speed_mbps": null,
+      "rx_errors": 0,
+      "tx_errors": 0,
+      "rx_dropped": 0,
+      "tx_dropped": 0,
+      "carrier_changes": 0,
+      "mtu": 1500
+    },
+    {
+      "name": "vmbr0",
+      "kind": "bridge",
+      "up": true,
+      "mtu": 1500,
+      "ipv4": "10.0.0.13/24"
+    }
+  ],
+  "cert": {
+    "file": "pve-ssl.pem",
+    "not_after": "2028-10-25T19:58:03+00:00",
+    "days_left": 697
+  },
+  "caps": [],
+  "snap_results": []
+}

@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Обзор') }} · {{ _('Хосты') }} · Proxmox Monitor{% endblock %}
+
+{% macro flag_chip(f) -%}
+<span class="flag flag-{{ flag_severity.get(f, 'warning') }}" title="{{ _(flag_desc.get(f, '')) }}">{{ _(flag_state.get(f, f)) }}</span>
+{%- endmacro %}
+
+{% macro alert_chip(a) -%}
+<a class="alert-chip sev-{{ a.severity }}{% if a.muted %} muted-chip{% endif %}" href="{{ url_for('hosts.overview', sel=a.sel, tab=a.tab) if a.tab else url_for('hosts.overview', sel=a.sel) }}"
+   title="{{ _(a.desc_key) }} — {{ _('Кликните для перехода к объекту') }}">
+    <span class="chip-flag">{{ _(flag_state.get(a.flag, a.flag)) }}</span>
+    <span class="chip-object">{{ a.object }}</span>
+    <span class="chip-host">@{{ a.host }}</span>
+</a>
+{%- endmacro %}
+
+{% block content %}
+{% if empty %}
+<div class="card empty-state big">
+    <h2>{{ _('Нет данных') }}</h2>
+    <p>{{ _('Нет данных: status.json не найден или повреждён. Проверьте сборщик на хосте и отправку на /api/ingest.') }}</p>
+</div>
+{% else %}
+
+<div class="alert-bar">
+    {% if alerts %}
+        {% for a in alerts %}
+        {{ alert_chip(a) }}
+        {% endfor %}
+    {% else %}
+        <span class="alert-chip sev-ok">✓ {{ _('Тревог нет — все объекты в норме.') }}</span>
+    {% endif %}
+</div>
+
+<div class="workspace">
+    <aside class="tree panel">
+        <div class="panel-title">{{ _('Дерево') }}</div>
+        <ul class="tree-list">
+            {% for n in tree %}
+            <li class="tree-node depth-{{ n.depth }}{% if n.kind in ('host', 'cluster') %} is-parent{% endif %}" data-sel="{{ n.sel }}" data-kind="{{ n.kind }}"{% if n.parent %} data-parent="{{ n.parent }}"{% endif %}>
+                {% if n.has_children %}<button type="button" class="tree-toggle" aria-expanded="true" aria-label="{{ _('Свернуть или развернуть') }}">▾</button>
+                {% elif n.kind in ('host', 'cluster') %}<span class="tree-toggle-sp"></span>{% endif %}
+                <a href="{{ url_for('hosts.overview', sel=n.sel) }}" class="tree-link {% if n.sel == sel %}active{% endif %}">
+                    <span class="dot {{ n.color }}"></span>
+                    {% if n.main %}<span class="main-star" title="{{ _('основной') }} — {{ _('Здесь работает веб монитора') }}" aria-label="{{ _('основной') }}">★</span>{% endif %}
+                    <span class="kind kind-{{ n.kind }}">{% if n.kind == 'host' %}{{ _('Хост') }}{% elif n.kind == 'cluster' %}{{ _('Кластер') }}{% elif n.kind == 'pending' %}{{ _('ожидает подключения') }}{% elif n.kind == 'ct' %}{{ _('Docker') }}{% elif n.gtype == 'qemu' %}{{ _('ВМ') }}{% elif n.kind == 'guest' %}{{ _('LXC') }}{% endif %}</span>
+                    <span class="tree-name">{{ n.name }}{% if n.reported %} <span class="muted small" data-tip="{{ _('Имя, которое хост сообщил о себе; отличается от названия в реестре.') }}">({{ n.reported }})</span>{% endif %}{% if n.host_ip %} <span class="tree-ip">· {{ n.host_ip }}</span>{% endif %}{% if n.maint %} <span class="maint-tag small">🔧</span>{% endif %}</span>
+                    {% for f in n.flags %}{{ flag_chip(f) }}{% endfor %}
+                    {% if n.stale %}
+                        {% if n.status is none %}<span class="stale-tag missing">{{ _('нет данных') }}</span>
+                        {% else %}<span class="stale-tag">{{ _('устарело') }}</span>{% endif %}
+                    {% endif %}
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="tree-note">{{ _('Серый — нет данных или данные старше 3 минут.') }}</p>
+    </aside>
+
+    <section class="detail panel">
+        {% if node %}
+        <div class="detail-head">
+            <span class="dot big {{ node.color }}"></span>
+            <h1>{{ node.name }}</h1>
+            {% if node.reported %}<span class="muted small" data-tip="{{ _('Имя, которое хост сообщил о себе; отличается от названия в реестре.') }}">({{ node.reported }})</span>{% endif %}
+            <span class="kind">{% if node.kind == 'host' %}{{ _('Хост') }}{% elif node.kind == 'cluster' %}{{ _('Кластер') }}{% elif node.kind == 'pending' %}{{ _('ожидает подключения') }}{% elif node.kind == 'ct' %}{{ _('Docker') }}{% elif node.guest and node.guest.type == 'qemu' %}{{ _('ВМ') }}{% elif node.kind == 'guest' %}{{ _('LXC') }}{% endif %}</span>
+            <span class="muted mono">{{ node.host_ip }}</span>
+            {% if node.kind == 'guest' and x and x.guest_uptime_s is defined and x.guest_uptime_s is not none %}<span class="uptime-tag" data-tip="{{ _('Сколько гость работает с последнего запуска (по главному процессу ВМ или init контейнера).') }}">⏱ {{ x.guest_uptime_s|uptime_days }}</span>
+            {% elif node.kind == 'host' and node.status and node.status.uptime_s %}<span class="uptime-tag" data-tip="{{ _('Сколько времени хост работает без перезагрузки.') }}">⏱ {{ node.status.uptime_s|uptime_days }}</span>{% endif %}
+            {% if node.kind == 'host' and node.main %}<span class="main-tag" data-tip="{{ _('На этом хосте работает веб монитора. Если он выключится, пропадут и страница, и уведомления — на этот случай есть сигнал «монитор жив».') }}">★ {{ _('основной') }}</span>{% endif %}
+            {% if x and x.maint_until %}<span class="maint-tag" data-tip="{{ _('Тревоги хоста не красят дерево и не уходят в уведомления. Выключить — вкладка «Обслуживание».') }}">{{ _('Обслуживание до {t}', t=(x.maint_until|epoch_hm)) }}</span>{% endif %}
+            {% if detail_tabs %}
+            <nav class="detail-tabs" aria-label="{{ _('Разделы') }}">
+                {% for t in detail_tabs %}
+                <a href="{{ url_for('hosts.overview', sel=node.sel, tab=t.id) }}" class="detail-tab tip-end{% if t.id == tab %} active{% endif %}"{% if t.tip %} data-tip="{{ _(t.tip) }}"{% endif %}>{{ _(t.label) }}{% if t.count %} <span class="tab-count sev-{{ t.sev }}">{{ t.count }}</span>{% endif %}</a>
+                {% endfor %}
+            </nav>
+            {% endif %}
+        </div>
+
+        {% if node.stale %}
+        {% if node.status is none %}
+        <div class="note warning">⚠ {{ _('Нет данных (хост не отвечает)') }}</div>
+        {% else %}
+        <div class="note warning">⚠ {{ _('Данные устарели — последнее обновление {age}', age=(age_of(node.status.collected_at)|age)) }}</div>
+        {% endif %}
+        {% elif node.status %}
+        <div class="note ok"><span data-tip="{{ _('Когда хост последний раз прислал данные. Если новых нет дольше 3 минут, объект станет серым.') }}">✓ {{ _('Данные получены {age}', age=(age_of(node.status.collected_at)|age)) }}</span></div>
+        {% endif %}
+
+        {% if node.kind == 'pending' %}
+            <div class="sub-block">
+                <h3>{{ _('Ожидает подключения') }}</h3>
+                <p class="muted">{{ _('Код привязки выдан, хост ещё не подключился.') }}</p>
+                <p>{{ _('Ожидаемый IP') }}: <span class="mono">{{ node.host_ip or '—' }}</span></p>
+                <p>{{ _('Код действует до') }} {{ node.expires_at|dt }}</p>
+            </div>
+        {% elif node.kind == 'cluster' %}
+            <div class="sub-block">
+                <h3>{{ _('Узлы кластера') }}</h3>
+                <table class="mini-table">
+                    <thead><tr><th>{{ _('Узел') }}</th><th>IP</th><th>{{ _('Состояние') }}</th>
+                        <th>{{ _('Гостей') }}</th><th>{{ _('Последние данные') }}</th></tr></thead>
+                    <tbody>
+                    {% for r in node.nodes %}
+                        <tr>
+                            <td><a href="{{ url_for('hosts.overview', sel=r.sel) }}">{{ r.name }}</a></td>
+                            <td class="mono">{{ r.ip or '—' }}</td>
+                            <td><span class="dot {{ r.color }}"></span></td>
+                            <td>{{ r.guests }}</td>
+                            <td>{% if r.collected_at %}{{ age_of(r.collected_at)|age }}{% else %}—{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% elif node.kind == 'host' and node.status %}
+            {% set s = node.status %}
+            {% if node.ip_mismatch %}<div class="note warning small">⚠ {{ _('Хост подключился с IP {seen}, а ожидался {exp}.', seen=node.host_ip, exp=node.expected_ip) }}</div>{% endif %}
+            {% if tab == 'overview' %}
+            <div class="stat-grid">
+                <div class="stat"><div class="stat-label"><span data-tip="{{ _('Итог проверок хоста. «В норме» — ни одного флага; иначе флаги рядом, они же в «Требует внимания».') }}">{{ _('Состояние') }}</span></div>
+                    <div class="stat-value">
+                        {% if node.state %}{% for st in node.state %}{{ _(st) }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}{{ _('В норме') }}{% endif %}
+                        {% if node.flags %}
+                            {% for f in node.flags %}
+                            <span class="flag flag-{{ flag_severity.get(f, 'warning') }}" title="{{ _(flag_desc.get(f, '')) }}">{{ _(f) }}</span>
+                            {% endfor %}
+                        {% endif %}
+                    </div></div>
+                <div class="stat stat-wide"><div class="stat-label"><span data-tip="{{ _('Загрузка процессора хоста сейчас, % от всех потоков. Ниже — модель процессора и средняя нагрузка (load average).') }}">{{ _('CPU') }}</span></div>
+                    <div class="stat-value">{{ s.cpu_pct|pct }}</div>
+                    {% if s.cpu_model or s.cores %}<div class="muted cpu-model" title="{{ s.cpu_model }}">{{ s.cpu_model }}{% if s.cores %}{% if s.cpu_model %} · {% endif %}{{ _('{n} потоков', n=s.cores) }}{% endif %}</div>{% endif %}
+                    <div class="muted" title="{{ _('Средняя нагрузка за 1, 5 и 15 минут') }}">{{ _('Нагрузка') }}: {{ s.load|join(' · ') if s.load else '—' }}</div></div>
+                <div class="stat"><div class="stat-label"><span data-tip="{{ _('Занято / всего на хосте. Сюда входит кэш ZFS (ARC): он освобождается, когда память нужна гостям.') }}">{{ _('Память') }}</span></div>
+                    <div class="stat-value">{{ s.mem.used_mb|mb }} / {{ s.mem.total_mb|mb }}</div>
+                    <div class="progress"><div style="width:{{ ((s.mem.used_mb / s.mem.total_mb * 100) if s.mem.total_mb else 0)|round(1) }}%"></div></div></div>
+                <div class="stat"><div class="stat-label"><span data-tip="{{ _('Сколько времени хост работает без перезагрузки.') }}">{{ _('Аптайм') }}</span></div>
+                    <div class="stat-value">{{ s.uptime_s|uptime_days }}</div></div>
+                <div class="stat"><div class="stat-label"><span class="tip-end" data-tip="{{ _('Температура процессора по датчику ядра (coretemp или k10temp). «Плата» — датчик материнской платы, если он есть.') }}">{{ _('Температура') }}</span></div>
+                    <div class="stat-value">
+                        {% if s.temps_c and s.temps_c.get('cpu') is not none %}{{ s.temps_c.get('cpu') }} °C{% else %}—{% endif %}
+                        {% if s.temps_c and s.temps_c.get('board') not in (none, '') %} <span class="muted">{{ _('Плата') }}: {{ s.temps_c.get('board') }} °C</span>{% endif %}
+                    </div></div>
+            </div>
+
+            {% if s.ecc %}
+            <div class="sub-block">
+                <h3><span data-tip="{{ _('Ошибки памяти по планкам. CE — исправленные: единичные не страшны, рост — повод присмотреться к планке. UE — неисправимые: планку менять.') }}">{{ _('ECC по планкам') }}</span></h3>
+                <table class="mini-table">
+                    <thead><tr><th>{{ _('Слот') }}</th><th>{{ _('Серийный №') }}</th><th>CE</th><th>UE</th></tr></thead>
+                    <tbody>
+                    {% for e in s.ecc %}
+                        <tr class="{% if e.ce and e.ce > 0 %}ecc-ce{% endif %}{% if e.ue and e.ue > 0 %} ecc-ue{% endif %}">
+                            <td class="mono">{{ e.slot }}</td>
+                            <td class="mono">{{ e.serial }}</td>
+                            <td>{{ e.ce }}</td>
+                            <td>{{ e.ue }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if s.failed_units %}
+            <div class="sub-block">
+                <h3><span data-tip="{{ _('Службы systemd на хосте, которые завершились с ошибкой. Подробности: systemctl status и имя службы.') }}">{{ _('Failed units') }}</span></h3>
+                <ul class="plain-list">{% for u in s.failed_units %}<li class="mono bad">{{ u }}</li>{% endfor %}</ul>
+            </div>
+            {% endif %}
+
+            {% if s.kernel_events_10m %}
+            <div class="sub-block">
+                <h3>{{ _('События ядра за 10 минут') }}</h3>
+                <div class="inline-stats">
+                    <span data-tip="{{ _('Ядру не хватило памяти, и оно убило процесс.') }}">OOM: <b class="{% if s.kernel_events_10m.oom %}bad{% endif %}">{{ s.kernel_events_10m.oom or 0 }}</b></span>
+                    <span data-tip="{{ _('Аппаратная ошибка процессора или памяти (Machine Check).') }}">MCE: <b class="{% if s.kernel_events_10m.mce %}bad{% endif %}">{{ s.kernel_events_10m.mce or 0 }}</b></span>
+                    <span data-tip="{{ _('Процесс завис дольше 2 минут — обычно ждёт медленный или зависший диск.') }}">hung_task: <b class="{% if s.kernel_events_10m.hung_task %}bad{% endif %}">{{ s.kernel_events_10m.hung_task or 0 }}</b></span>
+                </div>
+            </div>
+            {% endif %}
+            {% endif %}{# tab overview #}
+
+            {% include "hosts/_host_extras.html" %}
+
+        {% elif node.kind == 'guest' and node.guest %}
+            {% set g = node.guest %}
+            {% if tab == 'overview' %}
+            <div class="stat-grid">
+                <div class="stat"><div class="stat-label">{{ _('Состояние') }}</div>
+                    <div class="stat-value">{{ _(g.status) if g.status else '—' }}</div></div>
+                <div class="stat"><div class="stat-label"><span data-tip="{{ _('Загрузка в процентах одного ядра: 100% — одно ядро занято целиком, 200% — два.') }}">{{ _('CPU (% ядра)') }}</span></div>
+                    <div class="stat-value">{{ g.cpu_pct_core|pct }}</div>
+                    {% if g.vcpus %}<div class="muted">vCPU: {{ g.vcpus }}</div>{% endif %}</div>
+                <div class="stat"><div class="stat-label"><span data-tip="{{ _('Реально занято гостем (без кэша файлов, который ядро может освободить) / выделено в настройках Proxmox.') }}">{{ _('Память') }}</span></div>
+                    <div class="stat-value">{{ g.mem_mb|mb }}{% if g.mem_alloc_mb %} <span class="muted small">/ {{ g.mem_alloc_mb|mb }}</span>{% endif %}</div>
+                    {% if g.mem_alloc_mb %}{% set mp = (g.mem_mb / g.mem_alloc_mb * 100)|round(0) %}
+                    <div class="progress"><div class="{% if mp >= 95 %}bar-danger{% elif mp >= 85 %}bar-warning{% endif %}" style="width:{{ [mp, 100]|min }}%"></div></div>
+                    <div class="muted small">{{ _('использовано / выделено') }}</div>{% endif %}</div>
+                <div class="stat"><div class="stat-label">{{ _('Диск') }}</div>
+                    <div class="stat-value">{{ g.disk_io_kbs or 0 }} KB/s</div></div>
+                <div class="stat"><div class="stat-label">{{ _('Сеть') }}</div>
+                    <div class="stat-value">{{ g.net_kbs or 0 }} KB/s</div></div>
+                <div class="stat"><div class="stat-label"><span class="tip-end" data-tip="{{ _('ВМ: отвечает ли qemu-guest-agent внутри. Без агента копия идёт без «заморозки» файлов. LXC: отвечает ли сам контейнер.') }}">{{ _('Ответ гостевого агента') }}</span></div>
+                    <div class="stat-value">
+                        {% if g.type == 'qemu' %}
+                            {% if g.agent_ok is none %}{{ _('Агента нет') }}
+                            {% elif g.agent_ok %}<span class="ok">{{ _('Отвечает') }}</span>
+                            {% else %}<span class="bad">{{ _('Не отвечает') }}</span>{% endif %}
+                        {% else %}
+                            {% if g.responsive %}<span class="ok">{{ _('Отвечает') }}</span>
+                            {% else %}<span class="bad">{{ _('Не отвечает') }}</span>{% endif %}
+                        {% endif %}
+                    </div></div>
+            </div>
+
+            {% if g.containers %}
+            <div class="sub-block">
+                <h3>{{ _('Docker-контейнеры') }}</h3>
+                <table class="mini-table">
+                    <thead><tr><th>{{ _('Контейнер') }}</th><th>{{ _('Состояние') }}</th><th>health</th><th>CPU</th>
+                        <th>{{ _('Память') }}</th><th>{{ _('Перезапусков') }}</th></tr></thead>
+                    <tbody>
+                    {% for c in g.containers %}
+                        <tr>
+                            <td><a href="{{ url_for('hosts.overview', sel='ct:' ~ node.host_key ~ ':' ~ g.id ~ ':' ~ c.name) }}">{{ c.name }}</a>
+                                {% for f in c.flags %}{{ flag_chip(f) }}{% endfor %}</td>
+                            <td>{{ _(c.state) if c.state else '—' }}</td>
+                            <td>{{ _(c.health) if c.health else '—' }}</td>
+                            <td>{{ c.cpu_pct_core|pct }}</td>
+                            <td>{{ c.mem_mb|mb }}</td>
+                            <td>{{ c.restart_count or 0 }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+            {% endif %}{# tab overview #}
+
+            {% include "hosts/_guest_extras.html" %}
+
+        {% elif node.kind == 'ct' and node.container %}
+            {% set c = node.container %}
+            <div class="stat-grid">
+                <div class="stat"><div class="stat-label">{{ _('Состояние') }}</div>
+                    <div class="stat-value">{{ _(c.state) if c.state else '—' }}</div></div>
+                <div class="stat"><div class="stat-label">health</div>
+                    <div class="stat-value">{{ _(c.health) if c.health else '—' }}</div></div>
+                <div class="stat"><div class="stat-label">{{ _('CPU (% ядра)') }}</div>
+                    <div class="stat-value">{{ c.cpu_pct_core|pct }}</div></div>
+                <div class="stat"><div class="stat-label">{{ _('Память') }}</div>
+                    <div class="stat-value">{{ c.mem_mb|mb }}</div></div>
+                <div class="stat"><div class="stat-label">{{ _('Диск') }}</div>
+                    <div class="stat-value">{{ c.disk_io_kbs or 0 }} KB/s</div></div>
+                <div class="stat"><div class="stat-label">{{ _('Перезапусков') }}</div>
+                    <div class="stat-value">{{ c.restart_count or 0 }}</div></div>
+                <div class="stat"><div class="stat-label">{{ _('Запущен') }}</div>
+                    <div class="stat-value small mono">{{ c.started_at or '—' }}</div></div>
+            </div>
+        {% else %}
+            <div class="empty-state">{{ _('нет данных') }}</div>
+        {% endif %}
+
+        {% if node.flags and tab == 'overview' %}
+        <div class="sub-block">
+            <h3>{{ _('Флаги') }}</h3>
+            <ul class="flag-list">
+                {% for f in node.flags %}
+                <li>{{ flag_chip(f) }} <span class="muted">{{ _(flag_desc.get(f, '')) }}</span></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if svg and tab == 'overview' %}
+        <div class="sub-block chart-block">
+            <h3>{{ _('CPU за последний час') }}</h3>
+            {{ svg }}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="empty-state">{{ _('Выберите объект слева, чтобы увидеть подробности.') }}</div>
+        {% endif %}
+    </section>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Ошибка') }} · Proxmox Monitor{% endblock %}
+{% block content %}
+<div class="error-page">
+    <h1>{{ code }}</h1>
+    <p>{{ message }}</p>
+    {% if 'user' in session %}
+    <a href="{{ url_for('index') }}" class="btn primary">{{ _('На главную') }}</a>
+    {% else %}
+    <a href="{{ url_for('login') }}" class="btn primary">{{ _('Войти') }}</a>
+    {% endif %}
+</div>
+{% endblock %}

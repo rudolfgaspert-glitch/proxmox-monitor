@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Снимки') }} · NAS · Proxmox Monitor{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Нет данных') }}</h2><p>{{ error }}</p></div></div></div>
+{% else %}
+<div class="grid grid-2" style="margin-bottom:1.5rem">
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Наборы данных') }}</h3></div>
+    <div class="card-body"><div class="table-wrap"><table>
+        <thead><tr><th>{{ _('Набор') }}</th><th>{{ _('Занято') }}</th><th>{{ _('Свободно') }}</th><th>{{ _('Путь') }}</th></tr></thead>
+        <tbody>
+        {% for d in datasets %}
+        <tr><td>{{ d.name }}</td><td class="mono">{{ d.used }}</td><td class="mono">{{ d.avail }}</td><td class="mono">{{ d.mountpoint }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div></div>
+</div>
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Снимки по наборам') }}</h3></div>
+    <div class="card-body">
+        {% if by_dataset %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Набор') }}</th><th>{{ _('Снимков') }}</th><th>{{ _('Занимают') }}</th><th>{{ _('Самый старый') }}</th><th>{{ _('Самый новый') }}</th></tr></thead>
+            <tbody>
+            {% for ds in by_dataset %}
+            <tr><td>{{ ds.dataset }}</td><td class="mono">{{ ds.count }}</td><td class="mono">{{ ds.used }}</td><td class="mono">{{ ds.oldest }}</td><td class="mono">{{ ds.newest }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}
+        <div class="empty-state">{{ _('Снимков нет') }}</div>
+        {% endif %}
+    </div>
+</div>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ _('Все снимки ({n}), новые сверху', n=(snapshots|length)) }}</h3></div>
+    <div class="card-body">
+        <p class="muted" style="margin-bottom:.75rem">{{ _('Удалённый или испорченный файл можно вернуть из снимка — это делается вручную на хосте; страница снимки только показывает.') }}</p>
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Создан') }}</th><th>{{ _('Имя') }}</th><th>{{ _('Набор') }}</th><th>{{ _('Занимает') }}</th><th>{{ _('Объём данных') }}</th></tr></thead>
+            <tbody>
+            {% for s in snapshots %}
+            <tr><td class="mono">{{ s.created }}</td><td class="mono">{{ s.name }}</td><td>{{ s.dataset }}</td><td class="mono">{{ s.used }}</td><td class="mono">{{ s.refer }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+if [[ "${SCENARIO:-}" == "nas" || "${SCENARIO:-}" == "nas_pve" ]]; then
+    if [[ "${1:-}" == "list" ]]; then
+        echo "tank"
+        exit 0
+    fi
+    exit 0
+fi
+exit 1

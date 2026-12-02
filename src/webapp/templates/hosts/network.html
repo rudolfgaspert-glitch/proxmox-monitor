@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Сеть') }} · {{ _('Хосты') }} · Proxmox Monitor{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h2>{{ _('Сеть') }}</h2>
+    </div>
+    <div class="card-body">
+        <div class="table-wrap">
+        <table class="mini-table full">
+            <thead><tr>
+                <th>{{ _('Хост') }}</th>
+                <th>{{ _('Порт') }}</th>
+                <th>{{ _('Тип') }}</th>
+                <th>{{ _('Линк') }}</th>
+                <th>{{ _('Скорость') }}</th>
+                <th>{{ _('MTU') }}</th>
+                <th>{{ _('Ошибки/потери') }}</th>
+                <th>{{ _('Смены линка за 24 ч') }}</th>
+                <th>{{ _('IPv4') }}</th>
+            </tr></thead>
+            <tbody>
+            {% for r in rows %}
+                <tr class="row-{{ r.color }}{% if not r.up %} row-down{% endif %}"
+                    data-host="{{ r.host_key }}"
+                    data-port="{{ r.name }}"
+                    data-sel="host:{{ r.host_key }}?tab=network">
+                    <td>
+                        <a href="{{ url_for('hosts.overview', sel='host:' ~ r.host_key, tab='network') }}">{{ r.host_name }}</a>
+                    </td>
+                    <td class="mono">{{ r.name }}</td>
+                    <td><span class="kind">{{ r.kind }}</span></td>
+                    <td>
+                        {% if r.up %}
+                            <span class="ok">{{ _('есть') }}</span>
+                        {% else %}
+                            <span class="bad">{{ _('нет') }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if r.speed is not none %}
+                            {% set speed_class = 'warn' if r.max_speed_7d is not none and r.speed < r.max_speed_7d else '' %}
+                            <span class="{{ speed_class }}">{{ r.speed }} Mb/s
+                                {% if r.max_speed_7d is not none and r.speed < r.max_speed_7d %}
+                                    <span class="muted small" data-tip="{{ _('Макс. скорость за 7 дн: {m} Mb/s', m=r.max_speed_7d) }}"> ({{ _('макс. {m}', m=r.max_speed_7d) }})</span>
+                                {% endif %}
+                            </span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>{{ r.mtu if r.mtu is not none else '—' }}</td>
+                    <td>
+                        {% if r.errors_1h > 0 or r.drops_1h > 0 %}
+                            <span class="warn">
+                                {% if r.errors_1h > 0 %}{{ _('рост ошибок: {n}', n=r.errors_1h) }}{% endif %}
+                                {% if r.errors_1h > 0 and r.drops_1h > 0 %} / {% endif %}
+                                {% if r.drops_1h > 0 %}{{ _('рост потерь: {n}', n=r.drops_1h) }}{% endif %}
+                            </span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if r.link_changes_24h > 0 %}
+                            <span class="{% if r.link_changes_24h > 3 %}warn{% endif %}">{{ r.link_changes_24h }}</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>{{ r.ipv4 if r.ipv4 else '—' }}</td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="9" class="muted">{{ _('нет данных') }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

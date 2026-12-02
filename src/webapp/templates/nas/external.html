@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Внешние NAS') }} · NAS · Proxmox Monitor{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="120">{% endblock %}
+
+{% macro flag_chip(f) -%}
+<span class="flag flag-{{ flag_severity.get(f, 'warning') }}">{{ _(flag_state.get(f, f)) }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header"><h3 class="card-title">{{ _('Добавить NAS по SNMP') }}</h3></div>
+    <div class="card-body">
+        <form method="post" action="{{ url_for('nas.external_add') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="grid grid-4" style="gap:.75rem">
+                <div><label class="muted small">{{ _('Ключ (имя файла данных)') }}</label>
+                    <input type="text" name="key" required pattern="[a-z0-9-]{1,32}" placeholder="nas1"></div>
+                <div><label class="muted small">{{ _('Адрес (только частная сеть)') }}</label>
+                    <input type="text" name="host" required placeholder="10.0.0.50"></div>
+                <div><label class="muted small">{{ _('Профиль') }}</label>
+                    <select name="profile">{% for p in profiles %}<option value="{{ p }}">{{ p }}</option>{% endfor %}</select></div>
+                <div style="display:flex;align-items:flex-end;gap:.5rem">
+                    <label><input type="checkbox" name="v2c" value="1" id="v2c"> SNMPv2c</label>
+                </div>
+            </div>
+            <div class="note warning" id="v2c-warn" style="display:none;margin-top:.5rem">
+                ⚠ {{ _('Внимание: SNMPv2c передаёт community открытым текстом — любой в сети может перехватить. Используйте SNMPv3 (authPriv), если NAS это поддерживает.') }}
+            </div>
+            <div id="v3-fields" style="margin-top:.75rem">
+                <div class="grid grid-4" style="gap:.75rem">
+                    <div><label class="muted small">SNMPv3 user</label>
+                        <input type="text" name="user" placeholder="monitor"></div>
+                    <div><label class="muted small">auth_proto</label>
+                        <select name="auth_proto"><option>SHA</option><option>SHA-256</option></select></div>
+                    <div><label class="muted small">auth_key</label>
+                        <input type="password" name="auth_key" autocomplete="new-password"></div>
+                    <div><label class="muted small">priv_proto / priv_key</label>
+                        <div style="display:flex;gap:.4rem"><select name="priv_proto"><option>AES</option></select>
+                        <input type="password" name="priv_key" autocomplete="new-password"></div></div>
+                </div>
+            </div>
+            <div id="v2c-field" style="display:none;margin-top:.75rem">
+                <label class="muted small">community</label>
+                <input type="password" name="community" autocomplete="new-password">
+            </div>
+            <div style="margin-top:.75rem">
+                <button type="submit" class="btn">{{ _('Добавить NAS') }}</button>
+                <span class="muted small">{{ _('Секреты хранятся в отдельном файле 0600 и в интерфейсе не показываются.') }}</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if not items %}
+<div class="card"><div class="card-body"><div class="empty-state">
+    <h2>{{ _('Внешних NAS пока нет') }}</h2>
+    <p>{{ _('Добавьте NAS по SNMP сверху — данные появятся после первого запуска сборщика (таймер proxmox-monitor-snmp.timer, раз в 5 минут).') }}</p>
+</div></div></div>
+{% endif %}
+
+{% for n in items %}
+<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
+        <h3 class="card-title">
+            <span class="dot {% if n.reachable %}green{% else %}red{% endif %}"></span>
+            {{ n.key }} <span class="muted">· {{ n.host }} · {{ n.profile }}</span>
+        </h3>
+        <form method="post" action="{{ url_for('nas.external_delete') }}" style="display:inline"
+              data-confirm="{{ _('Удалить NAS {key}? Введите его ключ для подтверждения.', key=n.key) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="key" value="{{ n.key }}">
+            <input type="text" name="confirm_key" placeholder="{{ n.key }}" size="10" required>
+            <button type="submit" class="btn ghost btn-sm danger">{{ _('Удалить') }}</button>
+        </form>
+    </div>
+    <div class="card-body">
+        {% if n.flags %}
+        <div style="margin-bottom:.75rem">{% for f in n.flags %}{{ flag_chip(f) }}{% endfor %}</div>
+        {% endif %}
+        {% if not n.reachable %}
+        <div class="note danger">{{ _('NAS не отвечает по SNMP. Последняя попытка: {t}.', t=(n.collected_at|dt)) }}</div>
+        {% else %}
+        <div class="grid grid-4" style="gap:.75rem;margin-bottom:1rem">
+            <div><div class="stat-label">{{ _('Модель') }}</div><div class="stat-value" style="font-size:1rem">{{ n.model or '—' }}</div></div>
+            <div><div class="stat-label">{{ _('Прошивка') }}</div><div class="stat-value" style="font-size:1rem">{{ n.firmware or '—' }}</div></div>
+            <div><div class="stat-label">{{ _('Uptime') }}</div><div class="stat-value" style="font-size:1rem">{{ n.uptime_s|uptime_days }}</div></div>
+            <div><div class="stat-label">{{ _('Обновлено') }}</div><div class="stat-value" style="font-size:1rem">{{ n.age|age if n.age is not none else '—' }}</div></div>
+        </div>
+        {% if n.temps_c %}
+        <div style="margin-bottom:1rem">
+            <div class="stat-label">{{ _('Температуры') }}</div>
+            {% for name, t in n.temps_c.items() %}
+            <span class="inline-badge {% if t is not number %}ok{% elif t >= 60 %}danger{% elif t >= 50 %}warning{% else %}ok{% endif %}">{{ name }}: {{ t }} °C</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if n.fans %}
+        <div style="margin-bottom:1rem">
+            <div class="stat-label">{{ _('Вентиляторы') }}</div>
+            {% for f in n.fans %}
+            <span class="inline-badge {% if f.get('status') == 'fail' %}danger{% else %}ok{% endif %}">{{ f.get('name') or '?' }}: {% if f.get('rpm') is not none %}{{ f.get('rpm') }} rpm{% elif f.get('status') == 'fail' %}{{ _('отказ') }}{% else %}{{ _('норма') }}{% endif %}</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if n.disks %}
+        <div class="table-wrap" style="margin-bottom:1rem"><table>
+            <thead><tr><th>{{ _('Слот') }}</th><th>{{ _('Модель') }}</th><th>{{ _('Темп.') }}</th><th>{{ _('Статус') }}</th><th>SMART</th></tr></thead>
+            <tbody>
+            {% for d in n.disks %}
+            <tr>
+                <td class="mono">{{ d.slot }}</td>
+                <td>{{ d.model or '—' }}</td>
+                <td class="mono">{% if d.temp_c is not none %}{{ d.temp_c }} °C{% else %}—{% endif %}</td>
+                <td><span class="inline-badge {% if d.status in ('fail','failed') %}danger{% elif d.status == 'warn' %}warning{% else %}ok{% endif %}">{{ d.status or '—' }}</span></td>
+                <td><span class="inline-badge {% if d.smart in ('fail','failed','FAILED') %}danger{% elif d.smart == 'warn' %}warning{% else %}ok{% endif %}">{{ d.smart or '—' }}</span></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% endif %}
+        {% if n.volumes %}
+        <div class="stat-label" style="margin-bottom:.4rem">{{ _('Тома') }}</div>
+        {% for v in n.volumes %}
+        <div style="margin-bottom:.6rem">
+            <div style="display:flex;justify-content:space-between">
+                <span>{{ v.name }} <span class="muted">({{ v.raid or '—' }})</span>
+                    <span class="inline-badge {% if v.status in ('failed','fail') %}danger{% elif v.status == 'degraded' %}warning{% else %}ok{% endif %}">{{ v.status or '—' }}</span></span>
+                {% if v.pct is number %}<span class="mono">{{ v.used_gb }} / {{ v.total_gb }} {{ _('ГБ') }} · {{ v.pct }}%</span>{% endif %}
+            </div>
+            {% if v.pct is number %}<div class="progress" style="height:8px"><div class="progress-bar {% if v.pct >= 90 %}danger{% elif v.pct >= 80 %}warning{% else %}ok{% endif %}" style="width:{{ [[v.pct, 0]|max, 100]|min }}%"></div></div>{% endif %}
+        </div>
+        {% endfor %}
+        {% endif %}
+        <div class="muted small">{{ _('Секрет в конфиге: {hint}', hint=n.secret_hint or '—') }}</div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+
+{% endblock %}

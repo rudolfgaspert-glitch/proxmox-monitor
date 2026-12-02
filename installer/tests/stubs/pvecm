@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+if [[ "${1:-}" == "nodes" ]]; then
+    # Outside a cluster the real `pvecm nodes` errors and prints no nodes.
+    # PM_PVECM_NODES="node1 node2 node3" lets a scenario simulate a cluster.
+    if [[ -z "${PM_PVECM_NODES:-}" ]]; then
+        echo "node is not in a cluster" >&2
+        exit 1
+    fi
+    echo "Membership information"
+    echo "------------------"
+    echo "    Nodeid      Votes Name"
+    id=1
+    for name in $PM_PVECM_NODES; do
+        echo "         $id          1 $name (local)"
+        id=$((id + 1))
+    done
+fi
+exit 0

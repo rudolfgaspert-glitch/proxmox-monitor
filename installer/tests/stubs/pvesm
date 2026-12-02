@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+if [[ "${1:-}" == "status" ]]; then
+    echo "Name             Type     Status           Total            Used       Available        %"
+    echo "local            dir      active        100000000        20000000         80000000   20.00"
+    echo "local-lvm        lvmthin  active        500000000        10000000        490000000    2.00"
+fi
+exit 0

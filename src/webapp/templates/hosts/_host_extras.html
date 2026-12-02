@@ -1,0 +1,202 @@
+{# Вкладки карточки хоста: Обзор (проблемы, выделено, CPU за сутки), Хранилища,
+   Резервные копии, Снимки, Сеть (и сертификат), Обслуживание. #}
+{% if x %}
+{% set s = node.status %}
+
+{% if tab == 'overview' %}
+{% if x.problems %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Все флаги этого хоста и его гостей. Клик по флагу открывает вкладку с подробностями.') }}">{{ _('Требует внимания') }}</span></h3>
+    <ul class="flag-list">
+        {% for p in x.problems %}
+        <li><a href="{{ url_for('hosts.overview', sel=node.sel, tab=x.flag_tab.get(p.flag, 'overview')) }}">{{ flag_chip(p.flag) }}</a>
+            <span class="mono">{{ p.object }}</span>
+            <span class="muted">— {{ _(flag_desc.get(p.flag, '')) }}</span></li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+{% if x.alloc %}
+{% set a = x.alloc %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Сколько ресурсов отдано гостям в настройках Proxmox (а не сколько они реально тратят).') }}">{{ _('Выделено гостям') }}</span></h3>
+    <div class="stat-grid">
+        <div class="stat"><div class="stat-label"><span data-tip="{{ _('Сумма vCPU гостей против потоков хоста. 2:1–4:1 обычно нормально: гости редко грузят все ядра разом.') }}">vCPU</span></div>
+            <div class="stat-value">{{ a.vcpus_running }} <span class="muted small">/ {{ a.host_threads }} {{ _('потоков') }}</span></div>
+            <div class="muted">{{ _('запущенным') }} {{ a.cpu_ratio_running }}:1 · {{ _('всем') }} {{ a.vcpus_all }} ({{ a.cpu_ratio_all }}:1)</div></div>
+        <div class="stat"><div class="stat-label"><span data-tip="{{ _('Сумма лимитов памяти гостей против памяти хоста. Больше 100% — если все гости разом займут свой лимит, хосту не хватит памяти.') }}">{{ _('Память') }}</span></div>
+            <div class="stat-value {% if a.mem_pct_running > 100 %}bad{% endif %}">{{ a.mem_mb_running|mb }} <span class="muted small">/ {{ a.host_mem_mb|mb }}</span></div>
+            <div class="progress"><div class="{% if a.mem_pct_running > 100 %}bar-danger{% elif a.mem_pct_running > 85 %}bar-warning{% endif %}" style="width:{{ [a.mem_pct_running, 100]|min }}%"></div></div>
+            <div class="muted">{{ _('запущенным') }} {{ a.mem_pct_running }}% · {{ _('всем') }} {{ a.mem_pct_all }}%</div></div>
+        <div class="stat"><div class="stat-label">{{ _('Гости') }}</div>
+            <div class="stat-value">{{ a.guests_running }} <span class="muted small">{{ _('запущено') }}</span></div>
+            <div class="muted">{{ a.guests_stopped }} {{ _('остановлено') }}</div></div>
+    </div>
+</div>
+{% endif %}
+
+{% if x.cpu_day %}
+<div class="sub-block chart-block">
+    <h3>{{ _('CPU хоста за сутки') }}</h3>
+    {{ x.cpu_day }}
+</div>
+{% endif %}
+{% endif %}
+
+{% if tab == 'storage' %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Хранилища из настроек Proxmox. Жёлтый — от 80%, красный — от 90%. «Не активно» — сейчас недоступно (например, отключена сетевая папка).') }}">{{ _('Хранилища') }}</span></h3>
+    {% if s.storages %}
+    <table class="mini-table">
+        <thead><tr><th>{{ _('Хранилище') }}</th><th>{{ _('Тип') }}</th><th>{{ _('Занято') }}</th><th style="width:35%"></th></tr></thead>
+        <tbody>
+        {% for st in s.storages %}
+            <tr class="{% if not st.active %}muted{% endif %}">
+                <td class="mono">{{ st.name }}</td>
+                <td>{{ st.type }}</td>
+                <td>{% if st.active %}{{ st.used_gb }} / {{ st.total_gb }} GB · <b class="{% if st.pct >= 90 %}bad{% elif st.pct >= 80 %}warn{% endif %}">{{ st.pct }}%</b>{% else %}{{ _('не активно') }}{% endif %}</td>
+                <td>{% if st.active %}<div class="progress"><div class="{% if st.pct >= 90 %}bar-danger{% elif st.pct >= 80 %}bar-warning{% endif %}" style="width:{{ [st.pct, 100]|min }}%"></div></div>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="muted">{{ _('нет данных') }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if tab == 'backups' %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Последняя копия vzdump каждого гостя по журналу задач Proxmox. Расписание задаётся в Proxmox: Datacenter → Backup.') }}">{{ _('Резервные копии') }}</span></h3>
+    {% if x.backups %}
+    <table class="mini-table">
+        <thead><tr><th>{{ _('Гость') }}</th><th>{{ _('Последняя копия') }}</th><th>{{ _('Хранилище') }}</th><th></th></tr></thead>
+        <tbody>
+        {% for b in x.backups %}
+            <tr>
+                <td><span class="mono muted">{{ b.id }}</span> {{ b.name }}{% if b.status != 'running' %} <span class="muted small">({{ _(b.status) }})</span>{% endif %}</td>
+                <td>{% if b.ts %}{{ b.ts|dt }} <span class="muted">· {{ b.ts|ago }}</span>{% else %}—{% endif %}</td>
+                <td class="mono">{{ b.storage or '—' }}</td>
+                <td>{% if b.state == 'ok' %}<span class="ok">✓</span>{% elif b.state == 'old' %}<span class="warn tip-end" data-tip="{{ _('Последней копии больше 7 дней.') }}">{{ _('старая') }}</span>{% elif b.state == 'excluded' %}<span class="muted tip-end" data-tip="{{ _('Гостя нет ни в одном включённом задании копирования. Так задумано, поэтому тревоги нет.') }}">{{ _('исключён из копирования') }}</span>{% else %}<span class="bad tip-end" data-tip="{{ _('Гость входит в задание копирования, но копии в журнале задач нет.') }}">{{ _('нет копии') }}</span>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="muted">{{ _('нет данных') }}</p>{% endif %}
+    {% if s.backups and s.backups.failed %}
+    <ul class="plain-list">{% for f in s.backups.failed %}<li class="bad">{{ f.ts|dt }} · vzdump {{ f.id }} · {{ f.status }}</li>{% endfor %}</ul>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if tab == 'snapshots' %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Снимок — состояние гостя на момент времени, к которому можно откатиться. Это не резервная копия: он лежит на том же диске.') }}">{{ _('Снимки') }}</span></h3>
+    {% if s.snapshots %}
+    <table class="mini-table">
+        <thead><tr><th>{{ _('Гость') }}</th><th>{{ _('Снимок') }}</th><th>{{ _('Создан') }}</th><th></th></tr></thead>
+        <tbody>
+        {% for sn in s.snapshots %}
+            <tr>
+                <td><span class="mono muted">{{ sn.id }}</span> {{ sn.guest }}</td>
+                <td class="mono">{{ sn.name }}{% if not sn.by_monitor %} <span class="muted small" data-tip="{{ _('Снимок сделан не монитором. Удалить его отсюда нельзя — только в Proxmox.') }}">({{ _('вручную') }})</span>{% endif %}</td>
+                <td>{% if sn.ts %}{{ sn.ts|dt }} <span class="muted">· {{ sn.ts|ago }}</span>{% else %}—{% endif %}</td>
+                <td>{% if x.snap_enabled and snap_deletable(sn.name) %}
+                    <form method="post" action="{{ url_for('hosts.snapshot') }}" 
+                          class="snap-del" data-confirm="{{ _('Удалить снимок {name}? Отменить нельзя.', name=sn.name) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="host" value="{{ node.host_key }}">
+                        <input type="hidden" name="sel" value="{{ node.sel }}">
+                        <input type="hidden" name="tab" value="{{ tab }}">
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="type" value="{{ sn.type }}">
+                        <input type="hidden" name="vmid" value="{{ sn.id }}">
+                        <input type="hidden" name="name" value="{{ sn.name }}">
+                        <input type="text" name="confirm_name" class="confirm-name" required autocomplete="off" spellcheck="false" placeholder="{{ _('впишите имя') }}" aria-label="{{ _('Имя снимка для подтверждения') }}">
+                        <button type="submit" class="btn sm secondary tip-end" data-tip="{{ _('Впишите имя снимка — это защита от случайного клика. Хост удалит снимок при следующей отправке данных.') }}">{{ _('Удалить') }}</button>
+                    </form>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">{{ _('Снимков нет.') }}</p>
+    {% endif %}
+    {% if x.snap_enabled and s.inventory %}
+    <form method="post" action="{{ url_for('hosts.snapshot') }}" class="inline-form"
+          data-confirm="{{ _('Сделать снимок выбранного гостя? Снимок займёт место в хранилище.') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="host" value="{{ node.host_key }}">
+        <input type="hidden" name="sel" value="{{ node.sel }}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="hidden" name="action" value="create">
+        <select name="guest" aria-label="{{ _('Гость') }}">
+            {% for g in s.inventory|sort(attribute='id') %}{% if g.snap is not sameas false %}<option value="{{ g.type }}:{{ g.id }}">{{ g.id }} {{ g.name }}</option>{% endif %}{% endfor %}
+        </select>
+        <button type="submit" class="btn sm" data-tip="{{ _('Задание уходит хосту в ответ на его следующую отправку данных. Не больше 6 операций со снимками в час на хост.') }}">{{ _('Сделать снимок') }}</button>
+        {% if x.snap_pending %}<span class="muted">{{ _('ждут хоста: {n}', n=x.snap_pending) }}</span>{% endif %}
+    </form>
+    {% set blocked = s.inventory|selectattr('snap', 'sameas', false)|list %}
+    {% if blocked %}
+    <p class="muted small">{{ _('Proxmox не умеет снимать:') }}
+        {% for g in blocked|sort(attribute='id') %}<span class="mono">{{ g.id }} {{ g.name }}</span> ({{ _('папки хоста') if g.snap_why == 'bind' else _('хранилище без снимков') }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% elif not x.snap_enabled %}
+    <p class="muted small">{{ _('Создание и удаление снимков на этом хосте выключено. Включить: на хосте запустить установщик с флагом --allow-snapshots. Удаление — только с вводом точного имени снимка.') }}</p>
+    {% endif %}
+    {% if s.snap_results %}
+    <ul class="plain-list small">
+        {% for r in s.snap_results|reverse %}{% if loop.index <= 5 %}
+        <li class="{% if r.ok %}ok{% else %}bad{% endif %}">{{ r.ts|dt }} · {{ _('создать') if r.action == 'create' else _('удалить') }} {{ r.vmid }} {{ r.name }} · {{ _('готово') if r.ok else r.msg }}</li>
+        {% endif %}{% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if tab == 'network' %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Физические порты и bond хоста. Жёлтая скорость — меньше 1 Гбит/с: проверьте кабель и порт коммутатора.') }}">{{ _('Сеть') }}</span></h3>
+    {% if s.network %}
+    <table class="mini-table">
+        <thead><tr><th>{{ _('Порт') }}</th><th>{{ _('Линк') }}</th><th>{{ _('Скорость') }}</th><th></th></tr></thead>
+        <tbody>
+        {% for n in s.network %}
+            <tr class="{% if not n.up %}muted{% endif %}">
+                <td class="mono">{{ n.name }}{% if n.kind == 'bond' %} <span class="kind">bond</span>{% endif %}</td>
+                <td>{% if n.up %}<span class="ok">{{ _('есть') }}</span>{% else %}{{ _('нет') }}{% endif %}</td>
+                <td>{% if n.speed_mbps %}<span class="{% if n.up and n.speed_mbps < 1000 %}warn{% endif %}">{{ n.speed_mbps }} Mb/s</span>{% else %}—{% endif %}</td>
+                <td>{% for sl in n.slaves or [] %}<span class="mono {% if not sl.up %}bad{% endif %}">{{ sl.name }}{% if not sl.up %} ✗{% endif %}</span> {% endfor %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}<p class="muted">{{ _('нет данных') }}</p>{% endif %}
+</div>
+{% if s.cert %}
+<div class="sub-block">
+    <h3><span data-tip="{{ _('Сертификат HTTPS веб-интерфейса Proxmox (порт 8006). Жёлтый — меньше 14 дней, красный — меньше 3.') }}">{{ _('Сертификат веб-интерфейса') }}</span></h3>
+    <p><span class="mono">{{ s.cert.file }}</span> · {{ _('действует до') }} {{ s.cert.not_after|dt }} ·
+        <b class="{% if s.cert.days_left <= 3 %}bad{% elif s.cert.days_left <= 14 %}warn{% endif %}">{{ _('осталось {n} дн.', n=s.cert.days_left) }}</b></p>
+</div>
+{% endif %}
+{% endif %}
+
+{% if tab == 'service' %}
+<div class="sub-block">
+    <h3>{{ _('Режим обслуживания') }}</h3>
+    <p class="muted small">{{ _('Пока он включён, тревоги этого хоста не красят дерево и не уходят в уведомления. Удобно на время работ и перезагрузок.') }}</p>
+    {% if x.maint_until %}<p class="warn">{{ _('Обслуживание до {t}', t=(x.maint_until|epoch_hm)) }}</p>{% endif %}
+    <form method="post" action="{{ url_for('hosts.maintenance') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="host" value="{{ node.host_key }}">
+        <input type="hidden" name="sel" value="{{ node.sel }}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        {% for h in x.maint_choices %}
+        <button type="submit" name="hours" value="{{ h }}" class="btn sm secondary" data-tip="{{ _('Включить обслуживание на {h} ч. Потом оно выключится само.', h=h) }}">{{ _('{h} ч', h=h) }}</button>
+        {% endfor %}
+        {% if x.maint_until %}<button type="submit" name="hours" value="0" class="btn sm">{{ _('Выключить') }}</button>{% endif %}
+    </form>
+</div>
+{% endif %}
+{% endif %}

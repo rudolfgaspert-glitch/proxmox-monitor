@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}"{% if theme != 'auto' %} data-theme="{{ theme }}"{% endif %}>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Proxmox Monitor{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <a href="{{ url_for('index') }}" class="brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                    <path d="M8 21h8"></path>
+                    <path d="M12 17v4"></path>
+                </svg>
+                <span>{{ _('Proxmox Monitor') }}</span>
+            </a>
+
+            {% if 'user' in session and sections|selectattr('enabled')|list %}
+            <div class="section-switch" role="group" aria-label="{{ _('Разделы') }}">
+                {% for s in sections %}
+                {% if s.enabled %}
+                <a href="{{ s.url }}" class="section-btn {% if s.active %}active{% endif %}">
+                    <span class="dot {{ s.color }}" title="{{ _('Состояние раздела') }}"></span>
+                    {{ _(s.label) }}
+                </a>
+                {% else %}
+                <span class="section-btn disabled" aria-disabled="true"
+                      data-tip="{{ _('NAS не подключён: на хосте не найден ZFS-пул и не добавлен внешний NAS. Отдельный NAS (Synology, QNAP или любой с SNMP) подключается в меню ☰ → «Подключить внешний NAS».') if s.key == 'nas' else _('Хосты не подключены. Добавить: установщик на хосте Proxmox.') }}">
+                    <span class="dot gray"></span>{{ _(s.label) }}
+                </span>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if 'user' in session and tabs %}
+            <nav class="tabs">
+                {% for t in tabs %}
+                <a href="{{ t.url }}" class="{% if t.active %}active{% endif %}">{{ _(t.label) }}</a>
+                {% endfor %}
+            </nav>
+            {% endif %}
+        </div>
+
+        <div class="topbar-right">
+            <span class="lang-switch" title="{{ _('Язык') }}">
+                {% for code, label in langs.items() %}
+                {% if code == lang %}<b>{{ label }}</b>{% else %}<a href="{{ url_for('set_lang', code=code, next=request.full_path.rstrip('?')) }}">{{ label }}</a>{% endif %}
+                {% endfor %}
+            </span>
+            {% set here = request.full_path.rstrip('?') %}
+            <details class="user-menu">
+                <summary aria-label="{{ _('Меню') }}"><span class="burger" aria-hidden="true">☰</span>{% if 'user' in session %}<span class="user">{{ username }}</span>{% endif %}</summary>
+                <div class="menu-panel">
+                    {% if 'user' in session %}
+                    <div class="menu-head"><div class="muted small">{{ _('Вы вошли как') }}</div><div class="menu-user">{{ username }}</div></div>
+                    {% endif %}
+                    <div class="menu-label">{{ _('Тема') }}</div>
+                    <div class="menu-theme">
+                        {% for code, label in themes %}
+                        {% if code == theme %}<b>{{ _(label) }}</b>{% else %}<a href="{{ url_for('set_theme', mode=code, next=here) }}">{{ _(label) }}</a>{% endif %}
+                        {% endfor %}
+                    </div>
+                    {% if 'user' in session %}
+                    {% if sections and not (sections|selectattr('key', 'equalto', 'nas')|selectattr('enabled')|list) %}
+                    <a href="{{ url_for('nas.external') }}" class="menu-item">{{ _('Подключить внешний NAS') }}</a>
+                    {% endif %}
+                    <a href="{{ url_for('hosts.add') }}" class="menu-item">{{ _('Добавить хост') }}</a>
+                    <a href="{{ url_for('audit_log') }}" class="menu-item">{{ _('Журнал действий') }}</a>
+                    <a href="{{ url_for('change_password') }}" class="menu-item">{{ _('Сменить пароль') }}</a>
+                    <form method="post" action="{{ url_for('logout') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="menu-item">{{ _('Выйти') }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </details>
+        </div>
+    </header>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-messages">
+                {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <p>{{ _('Proxmox Monitor — только просмотр') }}</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

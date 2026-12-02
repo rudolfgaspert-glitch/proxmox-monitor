@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# State files
+.state/
+demo/.state/
+
+# Config (keep config.example.json)
+/config.json
+
+# Security report - DO NOT IGNORE
+!security-report.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

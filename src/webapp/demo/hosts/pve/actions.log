@@ -1,0 +1,4 @@
+2026-11-27T08:10:00+01:00 qbittorrent: loop detected (99.9% one core, disk 0 KB/s for 32m) — dry-run: would run 'docker restart qbittorrent'
+2026-11-26T14:03:00+01:00 win10: agent ping failed 10m — dry-run: would run 'qm agent 100 ping' again / notify
+2026-11-25T21:40:00+01:00 sonarr: health returned to healthy
+2026-11-24T03:12:00+01:00 pve: ECC counters checked, no growth

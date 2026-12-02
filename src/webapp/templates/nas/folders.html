@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Папки') }} · NAS · Proxmox Monitor{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="card"><div class="card-body"><div class="empty-state"><h2>{{ _('Папки недоступны') }}</h2><p>{{ error }}</p></div></div></div>
+{% else %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">
+            {% for s in shares %}{% if s == share %}<b>{{ s }}</b>{% else %}<a href="{{ url_for('nas.folders', s=s) }}">{{ s }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+        </h3>
+    </div>
+    <div class="card-body">
+        <div class="mono" style="margin-bottom:.75rem">
+            <a href="{{ url_for('nas.folders', s=share) }}">{{ share }}</a>{% for c in crumbs %} / {% if loop.last %}{{ c.name }}{% else %}<a href="{{ url_for('nas.folders', s=share, p=c.p) }}">{{ c.name }}</a>{% endif %}{% endfor %}
+        </div>
+        {% if denied %}
+        <div class="note warning">{{ _('Нет прав на чтение этой папки (права на NAS не дают странице её читать).') }}</div>
+        {% elif entries %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>{{ _('Имя') }}</th><th>{{ _('Размер') }}</th><th>{{ _('Изменён') }}</th></tr></thead>
+            <tbody>
+            {% if rel %}<tr><td><a href="{{ url_for('nas.folders', s=share, p=(crumbs[-2].p if crumbs|length > 1 else '')) }}">..</a></td><td></td><td></td></tr>{% endif %}
+            {% for e in entries %}
+            <tr>
+                <td>{% if e.is_dir %}<a class="tree-name dir" href="{{ url_for('nas.folders', s=share, p=e.p) }}">{{ e.name }}/</a>{% else %}<span class="tree-name">{{ e.name }}</span>{% endif %}</td>
+                <td class="mono">{{ e.size or '' }}</td>
+                <td class="mono">{{ e.mtime }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% if truncated %}<div class="muted">{{ _('… показаны не все') }}</div>{% endif %}
+        {% else %}
+        <div class="empty-state">{{ _('Папка пуста') }}</div>
+        {% endif %}
+        <p class="muted" style="margin-top:.75rem">{{ _('Только просмотр: имена, размеры и даты изменения. Файлы не открываются и не скачиваются.') }}</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

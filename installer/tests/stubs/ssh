@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+# The installer must never call SSH; if this stub is hit, the test notices it.
+exit 0

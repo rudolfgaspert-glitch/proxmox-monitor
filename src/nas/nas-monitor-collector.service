@@ -1,0 +1,12 @@
+[Unit]
+Description=NAS Monitor: сбор состояния пула, дисков и Samba (только чтение)
+After=zfs-import.target pve-guests.service
+Wants=zfs-import.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nas-monitor/host.env
+ExecStart=/usr/bin/python3 /opt/nas-monitor/nas_collector.py
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=300

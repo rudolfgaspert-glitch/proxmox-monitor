@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+
+out=""
+url=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -o|--output) out="${2:-}"; shift 2 ;;
+        --data|-d) shift 2 ;;
+        -H|--header|--max-time|-X|--request|--cacert) shift 2 ;;
+        -*) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+
+case "$url" in
+    file://*)
+        cp "${url#file://}" "$out"
+        ;;
+    *"/api/bind")
+        printf '{"ok": true, "host_key": "agentnode", "title": "agentnode", "token": "TESTTOKEN0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"}\n'
+        ;;
+    *"/api/ingest")
+        printf '{"ok": true}\n'
+        ;;
+    *)
+        exit 1
+        ;;
+esac

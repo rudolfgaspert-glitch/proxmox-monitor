@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# chown stub: the scenario tests run unprivileged, so changing a file to a
+# shifted container id (subuid_start + pmmon uid) would fail with EPERM. Record
+# the requested owner instead; tests assert on the argv the installer computed.
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+exit 0

@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# pct stub: keeps a small filesystem for each container so a `pct push` into a
+# missing directory fails exactly like the real tool (this is what the real
+# acceptance run caught: config.json was pushed into a non-existent dir).
+. "$(dirname "$0")/_common.sh"
+log_cmd "$@"
+state="$(stub_state)"
+cmd="${1:-}"
+root() { printf '%s/ct-%s.root' "$state" "$1"; }
+
+case "$cmd" in
+    list)
+        echo "VMID       Status     Lock         Name"
+        ;;
+    status)
+        id="${2:-}"
+        if [[ -f "$state/ct-$id.created" ]]; then
+            if [[ -f "$state/ct-$id.running" ]]; then
+                echo "status: running"
+            else
+                echo "status: stopped"
+            fi
+        else
+            exit 1
+        fi
+        ;;
+    config)
+        id="${2:-}"
+        [[ -f "$state/ct-$id.created" ]] || exit 1
+        echo "hostname: proxmox-monitor"
+        if [[ -f "$state/ct-$id.foreign" ]]; then
+            echo "tags: someones-ct"
+        else
+            echo "tags: proxmox-monitor"
+        fi
+        [[ -f "$state/ct-$id.mounts" ]] && cat "$state/ct-$id.mounts"
+        ;;
+    create)
+        id="${2:-}"
+        touch "$state/ct-$id.created" "$state/ct-$id.mounts"
+        # A fresh Debian container already has the usual top-level directories.
+        mkdir -p "$(root "$id")"/{tmp,etc,var/lib,var/log,opt,usr/bin,usr/sbin,root,srv}
+        ;;
+    start)
+        id="${2:-}"
+        touch "$state/ct-$id.created" "$state/ct-$id.running"
+        ;;
+    stop)
+        id="${2:-}"
+        rm -f "$state/ct-$id.running"
+        ;;
+    destroy)
+        id="${2:-}"
+        rm -rf "$state/ct-$id.created" "$state/ct-$id.running" \
+            "$state/ct-$id.files" "$state/ct-$id.user" "$state/ct-$id.mounts" \
+            "$(root "$id")"
+        ;;
+    set)
+        id="${2:-}"
+        key="${3:-}"
+        case "$key" in
+            --delete)
+                mp="${4:-}"
+                [[ -f "$state/ct-$id.mounts" ]] && sed -i "/^$mp:/d" "$state/ct-$id.mounts"
+                ;;
+            --mp*)
+                touch "$state/ct-$id.mounts"
+                sed -i "/^${key#--}:/d" "$state/ct-$id.mounts"
+                printf '%s: %s\n' "${key#--}" "${4:-}" >>"$state/ct-$id.mounts"
+                ;;
+        esac
+        ;;
+    push)
+        id="${2:-}"
+        src="${3:-}"
+        dst="${4:-}"
+        [[ -n "$dst" ]] || exit 1
+        parent="$(dirname "$dst")"
+        if [[ ! -d "$(root "$id")$parent" ]]; then
+            echo "failed to create file '$(root "$id")$dst': No such file or directory" >&2
+            exit 1
+        fi
+        cp "$src" "$(root "$id")$dst" || exit 1
+        printf '%s\n' "$dst" >>"$state/ct-$id.files"
+        ;;
+    exec)
+        shift
+        id="${1:-}"
+        shift || true
+        [[ "${1:-}" == "--" ]] && shift
+        r="$(root "$id")"
+        args="$*"
+        case "$args" in
+            *"hostname -I"*) echo "10.0.0.50 " ;;
+            *"id -u pmmon"*)
+                [[ -f "$state/ct-$id.user" ]] || exit 1
+                echo 999 ;;
+            *"id -g pmmon"*)
+                [[ -f "$state/ct-$id.user" ]] || exit 1
+                echo 991 ;;
+            *"useradd"*)
+                touch "$state/ct-$id.user"; exit 0 ;;
+            *ensure_setup_code*) echo "TESTCODE1234"; exit 0 ;;
+            "true") exit 0 ;;
+            test\ -f\ *)
+                path="${args#test -f }"
+                [[ -e "$r$path" ]] && exit 0 || exit 1 ;;
+            test\ -d\ *)
+                path="${args#test -d }"
+                [[ -d "$r$path" ]] && exit 0 || exit 1 ;;
+            install\ -d\ *)
+                # `install -d [-o ..] [-g ..] [-m mode] DIR...`
+                [[ -n "${STUB_PCT_NO_MKDIR:-}" ]] && exit 0
+                set -- $args
+                shift                          # drop "install"
+                while [[ "${1:-}" == -* ]]; do
+                    case "$1" in
+                        -o|-g|-m) shift 2 ;;
+                        *) shift ;;
+                    esac
+                done
+                for d in "$@"; do mkdir -p "$r$d" || exit 1; done
+                exit 0 ;;
+            mkdir\ -p\ *)
+                [[ -n "${STUB_PCT_NO_MKDIR:-}" ]] && exit 0
+                set -- ${args#mkdir -p }
+                for d in "$@"; do mkdir -p "$r$d" || exit 1; done
+                exit 0 ;;
+            rm\ -f\ *)
+                set -- ${args#rm -f }
+                for f in "$@"; do rm -f "$r$f"; done
+                exit 0 ;;
+            rm\ -rf\ *)
+                set -- ${args#rm -rf }
+                for f in "$@"; do rm -rf "$r$f"; done
+                exit 0 ;;
+            ln\ -sfn\ *)
+                # ln -sfn TARGET LINK
+                set -- ${args#ln -sfn }
+                target="$1"; link="$2"
+                mkdir -p "$(dirname "$r$link")"
+                ln -sfn "$target" "$r$link"
+                exit 0 ;;
+            tar\ -xzf\ *)
+                # tar -xzf FILE -C DIR
+                file="${args#tar -xzf }"
+                file="${file%% *}"
+                dir="${args##*-C }"
+                mkdir -p "$r$dir"
+                tar -xzf "$r$file" -C "$r$dir" || exit 1
+                exit 0 ;;
+            chown*|chmod*)
+                exit 0 ;;
+            cat\ *)
+                # cat FILE...
+                set -- ${args#cat }
+                for f in "$@"; do cat "$r$f" 2>/dev/null || exit 1; done
+                exit 0 ;;
+            *)
+                # apt-get, systemctl, python -m venv, pip, etc.: no-op success.
+                exit 0 ;;
+        esac
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+exit 0
