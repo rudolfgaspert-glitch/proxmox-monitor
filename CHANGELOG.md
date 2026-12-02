@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.3 — 2026-12-02
+
+- Hosts tree: the name a host reports about itself is no longer shown in brackets next to the registry name (it hid part of the IP); it is still shown on the host card.
+
 ## 1.4.2 — 2026-12-02
 
 - README: the one-line install uses the latest release.

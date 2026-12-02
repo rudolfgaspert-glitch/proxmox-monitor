@@ -44,7 +44,7 @@
                     <span class="dot {{ n.color }}"></span>
                     {% if n.main %}<span class="main-star" title="{{ _('основной') }} — {{ _('Здесь работает веб монитора') }}" aria-label="{{ _('основной') }}">★</span>{% endif %}
                     <span class="kind kind-{{ n.kind }}">{% if n.kind == 'host' %}{{ _('Хост') }}{% elif n.kind == 'cluster' %}{{ _('Кластер') }}{% elif n.kind == 'pending' %}{{ _('ожидает подключения') }}{% elif n.kind == 'ct' %}{{ _('Docker') }}{% elif n.gtype == 'qemu' %}{{ _('ВМ') }}{% elif n.kind == 'guest' %}{{ _('LXC') }}{% endif %}</span>
-                    <span class="tree-name">{{ n.name }}{% if n.reported %} <span class="muted small" data-tip="{{ _('Имя, которое хост сообщил о себе; отличается от названия в реестре.') }}">({{ n.reported }})</span>{% endif %}{% if n.host_ip %} <span class="tree-ip">· {{ n.host_ip }}</span>{% endif %}{% if n.maint %} <span class="maint-tag small">🔧</span>{% endif %}</span>
+                    <span class="tree-name">{{ n.name }}{% if n.host_ip %} <span class="tree-ip">· {{ n.host_ip }}</span>{% endif %}{% if n.maint %} <span class="maint-tag small">🔧</span>{% endif %}</span>
                     {% for f in n.flags %}{{ flag_chip(f) }}{% endfor %}
                     {% if n.stale %}
                         {% if n.status is none %}<span class="stale-tag missing">{{ _('нет данных') }}</span>
