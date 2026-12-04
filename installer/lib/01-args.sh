@@ -85,31 +85,37 @@ Uninstall options (uninstall.sh):
 EOF
 }
 
+# находка №5 (installer): опция с обязательным значением — если значения нет,
+# die вместо пустой строки и бесконечного цикла shift 2
+_need_value() {
+    [[ $# -ge 2 && -n "${2:-}" ]] || die "option $1 requires a value"
+}
+
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             host|agent|update|uninstall|scan|reset-setup-code) SUBCMD="$1"; shift ;;
-            --ctid)        CTID="${2:-}"; shift 2 ;;
-            --storage)     STORAGE="${2:-}"; shift 2 ;;
-            --bridge)      BRIDGE="${2:-}"; shift 2 ;;
-            --ip)          CT_IP_ARG="${2:-}"; shift 2 ;;
-            --gw)          CT_GW="${2:-}"; shift 2 ;;
-            --port)        PORT="${2:-}"; shift 2 ;;
-            --source)      SOURCE_DIR="${2:-}"; shift 2 ;;
-            --template)    TEMPLATE="${2:-}"; shift 2 ;;
+            --ctid)        _need_value "$@"; CTID="$2"; shift 2 ;;
+            --storage)     _need_value "$@"; STORAGE="$2"; shift 2 ;;
+            --bridge)      _need_value "$@"; BRIDGE="$2"; shift 2 ;;
+            --ip)          _need_value "$@"; CT_IP_ARG="$2"; shift 2 ;;
+            --gw)          _need_value "$@"; CT_GW="$2"; shift 2 ;;
+            --port)        _need_value "$@"; PORT="$2"; shift 2 ;;
+            --source)      _need_value "$@"; SOURCE_DIR="$2"; shift 2 ;;
+            --template)    _need_value "$@"; TEMPLATE="$2"; shift 2 ;;
             --nas)         NAS_MODE="yes"; NAS_MODE_SET=1; shift ;;
             --no-nas)      NAS_MODE="no"; NAS_MODE_SET=1; shift ;;
-            --pool)        NAS_POOLS="${NAS_POOLS} ${2:-}"; shift 2 ;;
-            --datasets)    NAS_DATASETS="${2:-}"; shift 2 ;;
+            --pool)        _need_value "$@"; NAS_POOLS="${NAS_POOLS} ${2:-}"; shift 2 ;;
+            --datasets)    _need_value "$@"; NAS_DATASETS="${2:-}"; shift 2 ;;
             --watchdog-live) WATCHDOG_LIVE=1; WATCHDOG_LIVE_SET=1; shift ;;
             --allow-snapshots) ALLOW_SNAPSHOTS=1; ALLOW_SNAPSHOTS_SET=1; shift ;;
             --no-snapshots)    ALLOW_SNAPSHOTS=0; ALLOW_SNAPSHOTS_SET=1; shift ;;
-            --web)         WEB_IP="${2:-}"; shift 2 ;;
-            --code)        PAIR_CODE="${2:-}"; shift 2 ;;
-            --fp)          WEB_FP="${2:-}"; shift 2 ;;
+            --web)         _need_value "$@"; WEB_IP="$2"; shift 2 ;;
+            --code)        _need_value "$@"; PAIR_CODE="$2"; shift 2 ;;
+            --fp)          _need_value "$@"; WEB_FP="$2"; shift 2 ;;
             --insecure-http) INSECURE_HTTP=1; shift ;;
-            --ct-ip)       CT_IP_OVERRIDE="${2:-}"; shift 2 ;;
-            --scan-net)    SCAN_CIDR="${2:-}"; shift 2 ;;
+            --ct-ip)       _need_value "$@"; CT_IP_OVERRIDE="$2"; shift 2 ;;
+            --scan-net)    _need_value "$@"; SCAN_CIDR="$2"; shift 2 ;;
             --no-scan)     SCAN_CIDR="disabled"; shift ;;
             --destroy-ct)  DESTROY_CT=1; shift ;;
             --keep-data)   KEEP_DATA=1; shift ;;
@@ -130,6 +136,22 @@ validate_args() {
     fi
     if [[ -n "$CTID" ]] && ! [[ "$CTID" =~ ^[0-9]+$ ]]; then
         die "--ctid must be a number"
+    fi
+    # находка №1 (installer): имя пула уходит в Environment= юнита NAS и в
+    # argv pct set --mpN — проверяем тот же набор символов, что PORT/CTID
+    if [[ -n "$NAS_POOLS" ]]; then
+        local p
+        for p in $NAS_POOLS; do
+            [[ "$p" =~ ^[A-Za-z0-9._/-]+$ ]] \
+                || die "--pool must match ^[A-Za-z0-9._/-]+\$ (got: $p)"
+        done
+    fi
+    if [[ -n "$NAS_DATASETS" ]]; then
+        local d
+        for d in $NAS_DATASETS; do
+            [[ "$d" =~ ^[A-Za-z0-9._/-]+$ ]] \
+                || die "--datasets entries must match ^[A-Za-z0-9._/-]+\$ (got: $d)"
+        done
     fi
     if [[ -n "$CT_IP_ARG" && "$CT_IP_ARG" != "dhcp" ]]; then
         [[ "$CT_IP_ARG" =~ ^[0-9.]+/[0-9]+$ ]] \

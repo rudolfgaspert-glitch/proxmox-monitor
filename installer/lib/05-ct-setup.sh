@@ -45,9 +45,9 @@ ct_ensure_tls() {
     san="IP:127.0.0.1"
     [[ "$ip" =~ ^[0-9.]+$ ]] && san="IP:$ip,$san"
     ct_run "$id" install -d -o root -g pmmon -m 0750 "$CT_TLS_DIR"
-    ct_run "$id" openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-        -days 3650 -subj /CN=proxmox-monitor -addext "subjectAltName=$san" \
-        -keyout "$CT_TLS_DIR/key.pem" -out "$CT_TLS_DIR/cert.pem"
+    # находка №6 (installer): ключ создаётся под umask 077 — до явного chmod
+    # ключ не существует в открытом режиме (был 0644 по умолчанию)
+    ct_run "$id" sh -c "umask 077; exec openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=proxmox-monitor -addext 'subjectAltName=$san' -keyout '$CT_TLS_DIR/key.pem' -out '$CT_TLS_DIR/cert.pem'"
     ct_run "$id" chown root:pmmon "$CT_TLS_DIR/key.pem" "$CT_TLS_DIR/cert.pem"
     ct_run "$id" chmod 0640 "$CT_TLS_DIR/key.pem"
     ct_run "$id" chmod 0644 "$CT_TLS_DIR/cert.pem"
@@ -73,7 +73,7 @@ ct_create_user() {
 
 # Copy a local directory into the CT using tar + `pct push` (no shell pipeline).
 ct_push_dir() {
-    local id="$1" src="$2" dst="$3" tmp
+    local id="$1" src="$2" dst="$3" tmp remote
     # Create destination directory first to avoid "No such file or directory"
     if [[ "$DRY_RUN" == "1" ]]; then
         printf '+ pct exec %s -- install -d -m 0755 %s\n' "$id" "$dst"
@@ -88,10 +88,11 @@ ct_push_dir() {
     tar -C "$src" --exclude=.venv --exclude=__pycache__ --exclude='*.pyc' \
         --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
         -czf "$tmp" . || { rm -f "$tmp"; die "cannot archive $src"; }
-    run pct push "$id" "$tmp" /tmp/pm-push.tar.gz || { rm -f "$tmp"; die "pct push failed"; }
+    remote="/tmp/pm-push.tar.gz"
+    run pct push "$id" "$tmp" "$remote" || { rm -f "$tmp"; die "pct push failed"; }
     ct_run "$id" mkdir -p "$dst"
-    ct_run "$id" tar -xzf /tmp/pm-push.tar.gz --no-same-owner --no-same-permissions -C "$dst"
-    ct_run "$id" rm -f /tmp/pm-push.tar.gz
+    ct_run "$id" tar -xzf "$remote" --no-same-owner --no-same-permissions -C "$dst"
+    ct_run "$id" rm -f "$remote"
     rm -f "$tmp"
 }
 
@@ -156,42 +157,49 @@ ct_write_config() {
     fi
     # pct push does not create /etc/proxmox-monitor; the real install failed here.
     # ct_write_file will create the parent directory via its own install -d call.
-    local nas_json='""'
-    local nas_root='""'
-    local nas_smart='""'
-    local nas_requests='""'
-    local nas_alerts='""'
-    if [[ "${NAS_ENABLED:-0}" == "1" ]]; then
-        nas_json='"/var/lib/proxmox-monitor-web/nas/status.json"'
-        nas_root='"/srv/nas"'
-        # smart_test.json is written on the host and visible read-only through
-        # the /srv/local-var mount; requests go through the single rw mount.
-        nas_smart='"/srv/local-var/nas/smart_test.json"'
-        nas_requests='"/srv/nas-requests"'
-        # The web owns its alert config/state inside the CT.
-        nas_alerts='"'"$CT_WEB_DATA/alerts.json"'"'
+    # находка №2 (installer): HOST_NAME/HOST_IP — данные хоста, их нельзя
+    # интерполировать в JSON сырым текстом. JSON собирает python3 (json.dumps)
+    # на хосте: значения передаются аргументами, экранирование делает json.
+    local nas_enabled="${NAS_ENABLED:-0}"
+    if [[ "$DRY_RUN" == "1" ]]; then
+        printf '+ pct exec %s -- python3 -c <json.dumps> %s\n' "$id" "$CT_ETC_DIR/config.json"
+        printf '+ pct push %s <generated> %s\n' "$id" "$CT_ETC_DIR/config.json"
+        return 0
     fi
-    ct_write_file "$id" "$CT_ETC_DIR/config.json" <<EOF
-{
-  "app": {
-    "state_dir": "$CT_VAR_DIR",
-    "auth_file": "$CT_VAR_DIR/auth.json",
-    "secure_cookie": false
-  },
-  "hosts": {
-    "data_root": "$CT_WEB_DATA",
-    "stale_seconds": 180,
-    "items": [{"key": "$key", "ip": "$HOST_IP", "title": "$HOST_NAME"}]
-  },
-  "nas": {
-    "status_json": $nas_json,
-    "smart_state": $nas_smart,
-    "requests_dir": $nas_requests,
-    "shares_root": $nas_root,
-    "alerts_file": $nas_alerts,
-    "stale_seconds": 900
-  }
+    local cfg
+    cfg="$(PM_CFG_STATE="$CT_VAR_DIR" PM_CFG_DATA="$CT_WEB_DATA" PM_CFG_KEY="$key" \
+        PM_CFG_IP="${HOST_IP:-}" PM_CFG_TITLE="${HOST_NAME:-}" PM_CFG_NAS="$nas_enabled" \
+        PM_CFG_ALERTS="$CT_WEB_DATA/alerts.json" \
+        python3 - <<'PY'
+import json, os
+nas = os.environ["PM_CFG_NAS"] == "1"
+data = {
+    "app": {
+        "state_dir": os.environ["PM_CFG_STATE"],
+        "auth_file": os.environ["PM_CFG_STATE"] + "/auth.json",
+        "secure_cookie": False,
+    },
+    "hosts": {
+        "data_root": os.environ["PM_CFG_DATA"],
+        "stale_seconds": 180,
+        "items": [{"key": os.environ["PM_CFG_KEY"],
+                   "ip": os.environ["PM_CFG_IP"],
+                   "title": os.environ["PM_CFG_TITLE"]}],
+    },
+    "nas": {
+        "status_json": "/var/lib/proxmox-monitor-web/nas/status.json" if nas else "",
+        "smart_state": "/srv/local-var/nas/smart_test.json" if nas else "",
+        "requests_dir": "/srv/nas-requests" if nas else "",
+        "shares_root": "/srv/nas" if nas else "",
+        "alerts_file": os.environ["PM_CFG_ALERTS"] if nas else "",
+        "stale_seconds": 900,
+    },
 }
+print(json.dumps(data, ensure_ascii=False, indent=2))
+PY
+    )" || die "cannot build config.json"
+    ct_write_file "$id" "$CT_ETC_DIR/config.json" <<EOF
+$cfg
 EOF
     ct_run "$id" chown root:pmmon "$CT_ETC_DIR/config.json"
     ct_run "$id" chmod 0640 "$CT_ETC_DIR/config.json"

@@ -134,13 +134,23 @@ def _load(path: str, default):
 
 
 def _save(path: str, data) -> None:
+    # находка №5: сериализация записи через flock — параллельные процессы
+    # (path-юнит и agent_sender) не затирают счётчики друг друга
+    import fcntl
+
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".tmp-snap-")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, p)
+    lock_path = p.with_name(p.name + ".lock")
+    lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".tmp-snap-")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, p)
+    finally:
+        os.close(lock_fd)
 
 
 def _record(result: dict, results_path: str, log_path: str) -> None:
@@ -196,7 +206,9 @@ def run_tasks(tasks: Any, *, runner=None, read=None, now: float | None = None,
             except subprocess.TimeoutExpired:
                 ok, msg = False, "timeout"
             except OSError as exc:
-                ok, msg = False, str(exc)[:200]
+                # находка №12: тот же фильтр печатаемых символов, что и выше,
+                # иначе str(exc) с \n подделывает вторую строку actions.log
+                ok, msg = False, "".join(ch for ch in str(exc) if ch.isprintable())[:200]
             result = {**base, "name": task["name"], "ok": ok, "msg": msg}
         if tid:
             seen.append(tid)
@@ -247,6 +259,10 @@ def read_request_dir(directory: str) -> list[Any]:
                     st = os.fstat(fd)
                     if not stat.S_ISREG(st.st_mode):
                         _log_skip(f"{name}: not a regular file")
+                    elif st.st_nlink != 1:
+                        # находка №6: hardlink = второй экземпляр того же запроса;
+                        # O_NOFOLLOW проверяет только последний компонент пути
+                        _log_skip(f"{name}: hard link (nlink={st.st_nlink})")
                     elif st.st_size <= MAX_REQUEST_BYTES:
                         data = json.loads(os.read(fd, MAX_REQUEST_BYTES + 1).decode("utf-8"))
                         if isinstance(data, dict) and data.get("task") == m.group(1):

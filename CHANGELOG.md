@@ -8,6 +8,13 @@
 - Notifications: the ntfy server address must start with `https://`.
 - Login: stale entries in `login_attempts.json` are pruned once the lockout window has passed.
 - Heartbeat: the URL may not contain `.` or `..` path segments.
+- Watchdog: a non-numeric guest id is skipped instead of crashing the run; unexpected errors end the run with code 1 instead of a traceback; `watchdog.json` must be a root-owned regular file without group/other access; state is written under a file lock with a unique temp file.
+- Watchdog notifications: http and https ntfy servers work as before, other schemes are refused; `ntfy.cafile` pins the CA for https.
+- Snapshot requests and SMART test requests: hard-linked request files are ignored; a non-empty `smart-*` directory is moved aside instead of looping the path unit; the SMART wait time is capped at one week.
+- Host collector: container names are taken whole from `pct list`; `docker inspect` is called only with a container ID.
+- NAS: malformed growth history or known-devices state no longer breaks collection; share paths with `..` that leave the mounted dataset are ignored.
+- Installer: `--pool` and `--datasets` accept only `A-Z a-z 0-9 . _ / -`; options that need a value fail without one; re-install removes only the installer's own mount points (`/srv/nas/*`, `/srv/local-var`, `/srv/nas-requests`); `config.json` is built with `json.dumps`; TLS key and `install.conf` are created under umask 077; `--ctid` different from the installed CT is refused; `reset-setup-code` finds the CT by its tag if `install.conf` is missing; cluster node names are read safely; `uninstall.sh` refuses to run from a pipe; the certificate fingerprint is printed only when output is not a terminal or `PM_PRINT_FP` is set.
+- Release script: writes `<archive>.sha256` and warns when an existing version is rebuilt with different bytes.
 
 ## 1.4.5 — 2026-12-02
 

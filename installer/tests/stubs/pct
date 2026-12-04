@@ -11,6 +11,16 @@ root() { printf '%s/ct-%s.root' "$state" "$1"; }
 case "$cmd" in
     list)
         echo "VMID       Status     Lock         Name"
+        # Наполнение — для fallback-поиска по тегу (find №10): реальный pct
+        # перечисляет контейнеры; существующие тесты list не парсят.
+        for f in "$state"/ct-*.created; do
+            [[ -e "$f" ]] || continue
+            lid="$(basename "$f")"; lid="${lid#ct-}"; lid="${lid%.created}"
+            [[ "$lid" =~ ^[0-9]+$ ]] || continue
+            if [[ -f "$state/ct-$lid.running" ]]; then st=running; else st=stopped; fi
+            if [[ -f "$state/ct-$lid.foreign" ]]; then tags=someones-ct; else tags=proxmox-monitor; fi
+            echo "$lid       $st             proxmox-monitor"
+        done
         ;;
     status)
         id="${2:-}"

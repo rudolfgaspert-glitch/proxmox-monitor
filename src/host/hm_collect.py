@@ -420,8 +420,10 @@ class Collector:
             cols = line.split()
             if len(cols) < 3:
                 continue
-            # pct list: VMID Status [Lock] Name  (Lock пуст -> 3 токена)
-            ctid, status, name = cols[0], cols[1], cols[-1]
+            # pct list: VMID Status [Lock] Name. Имя — всё после третьей колонки,
+            # иначе имена с пробелами обрезаются до последнего слова (находка №10)
+            ctid, status = cols[0], cols[1]
+            name = " ".join(cols[3:]) if len(cols) >= 4 else cols[2]
             if ctid.isdigit():
                 self.inventory.append(("lxc", int(ctid), name, status))
             if status != "running":
@@ -533,8 +535,10 @@ class Collector:
             if not name:
                 continue
             state = (ps.get("State") or "").lower() or _state_from_status(ps.get("Status", ""))
-            cid = ps.get("ID", name)
-            insp = self._docker_inspect(ctid, cid)
+            # находка №11: без ключа ID имя контейнера (данные из контейнера,
+            # могут выглядеть как флаг) не уходит в argv docker inspect
+            cid = ps.get("ID") or ""
+            insp = self._docker_inspect(ctid, cid) if cid else None
             health = _health_from(insp, ps)
             restart_count = _restart_from(insp)
             started_at = _started_from(insp)

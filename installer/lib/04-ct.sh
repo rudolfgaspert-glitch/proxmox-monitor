@@ -83,13 +83,25 @@ start_ct() {
 
 # Drop mountpoints from a previous run so a changed dataset list never leaves
 # stale binds behind (including when NAS is turned off).
+# находка №3 (installer): удаляем ТОЛЬКО монтирования, которые создавал сам
+# установщик (mp=/srv/nas/*, /srv/local-var, /srv/nas-requests). Чужие mpN,
+# настроенные администратором вручную, не трогаем.
 clear_mounts() {
-    local id="$1" key
+    local id="$1" line key mpt
     [[ "$DRY_RUN" == "1" ]] && return 0
-    while read -r key; do
+    while IFS= read -r line; do
+        key="${line%%:*}"
         [[ -n "$key" ]] || continue
+        mpt="$(sed -n 's/^[^:]*:.*[ ,]mp=\([^,]*\).*$/\1/p' <<<"$line")"
+        case "$mpt" in
+            /srv/nas/*|/srv/local-var|/srv/nas-requests) ;;
+            *)
+                log "clear_mounts: keeping CT $id mount $key (not created by the installer)"
+                continue
+                ;;
+        esac
         run pct set "$id" --delete "$key"
-    done < <(pct config "$id" 2>/dev/null | sed -n 's/^\(mp[0-9][0-9]*\):.*/\1/p')
+    done < <(pct config "$id" 2>/dev/null | grep -E '^mp[0-9]+:')
 }
 
 # Fills the caller's associative arrays name_of[mountpoint]=name and

@@ -387,26 +387,38 @@ def apply_growth(disks: list[dict[str, Any]]) -> None:
         hist = json.loads(HISTORY_PATH.read_text())
     except (OSError, json.JSONDecodeError):
         hist = {}
-    samples: list[dict[str, Any]] = hist.get("samples", []) if isinstance(hist, dict) else []
+    # находка №4: файл может быть семантически битым (валидный JSON, но не те
+    # типы) — такие записи молча пропускаем, сбор NAS не должен падать
+    raw_samples = hist.get("samples", []) if isinstance(hist, dict) else []
+    samples: list[dict[str, Any]] = [s for s in raw_samples if isinstance(s, dict)]
     now = time.time()
+
+    def age_of(s: dict[str, Any], fallback: float) -> float:
+        t = s.get("t")
+        if isinstance(t, bool) or not isinstance(t, (int, float)):
+            return fallback
+        return now - float(t)
+
     base = None
     for s in samples:
-        if now - s.get("t", now) >= 24 * 3600:
+        if age_of(s, 0) >= 24 * 3600:
             base = s  # самый свежий из тех, что старше суток
     for d in disks:
         sn = d.get("serial")
         growth = {}
-        if base and sn in base.get("disks", {}):
-            old = base["disks"][sn]
+        base_disks = (base or {}).get("disks")
+        if isinstance(base_disks, dict) and isinstance(base_disks.get(sn), dict):
+            old = base_disks[sn]
             for k in GROWTH_KEYS:
                 if isinstance(old.get(k), int) and isinstance(d.get(k), int):
                     growth[k] = max(0, d[k] - old[k])
         d["growth_24h"] = growth
     # новый срез не чаще раза в час
-    if not samples or now - samples[-1].get("t", 0) >= 3600:
+    last = samples[-1] if samples else None
+    if last is None or age_of(last, 0) >= 3600:
         samples.append({"t": now, "disks": {d["serial"]: {k: d.get(k) for k in GROWTH_KEYS}
                                              for d in disks if d.get("serial")}})
-    samples = [s for s in samples if now - s.get("t", now) <= 8 * 24 * 3600]
+    samples = [s for s in samples if age_of(s, 0) <= 8 * 24 * 3600]
     atomic_write(HISTORY_PATH, {"samples": samples})
 
 
@@ -468,30 +480,55 @@ def apply_known(samba: dict[str, Any], now: float, path: Path | None = None) -> 
         known = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         known = {}
-    since = known.setdefault("since", now)
-    accounts = known.setdefault("accounts", {})
-    devices = known.setdefault("devices", {})
+    # находка №4: битая структура файла состояния — начинаем с чистого журнала
+    if not isinstance(known, dict):
+        known = {}
+    since = known.get("since")
+    if not isinstance(since, (int, float)) or isinstance(since, bool):
+        since = now
+    accounts = known.get("accounts")
+    accounts = accounts if isinstance(accounts, dict) else {}
+    devices = known.get("devices")
+    devices = devices if isinstance(devices, dict) else {}
+    known["since"], known["accounts"], known["devices"] = since, accounts, devices
 
     acc_view = []
     if samba.get("accounts") is not None:
         for name in samba["accounts"]:
             first = accounts.setdefault(name, now)
+            if not isinstance(first, (int, float)) or isinstance(first, bool):
+                first = now
+                accounts[name] = first
             # аккаунты, найденные при первом запуске, — исходные, не «новые»
             acc_view.append({"name": name, "first_seen": iso(first),
                              "new": first > since + 60 and now - first < NEW_FOR_SECONDS})
-    for s in samba.get("sessions", []):
+    sessions = samba.get("sessions")
+    if not isinstance(sessions, list):
+        sessions = []
+    for s in sessions:
+        if not isinstance(s, dict):
+            continue
         # устройство узнаём по IP (имена NetBIOS бывают одинаковые), имя — для показа
         key = s.get("ip") or s.get("machine") or "?"
-        d = devices.setdefault(key, {"first": now, "users": []})
+        d = devices.get(key)
+        if not isinstance(d, dict) or not isinstance(d.get("users"), list) \
+                or not isinstance(d.get("first"), (int, float)) or isinstance(d.get("first"), bool):
+            d = {"first": now, "users": []}
+            devices[key] = d
         d["last"] = now
         if s.get("machine") and s["machine"] != key:
             d["name"] = s["machine"]
         if s.get("user") and s["user"] not in d["users"]:
             d["users"].append(s["user"])
+    # записи из битого файла, до которых не дошли сессии, отбрасываем
+    devices = {m: d for m, d in devices.items()
+               if isinstance(d, dict) and isinstance(d.get("first"), (int, float))
+               and not isinstance(d.get("first"), bool)}
+    known["devices"] = devices
     dev_view = [{"machine": m, "name": d.get("name"), "first_seen": iso(d["first"]),
                  "last_seen": iso(d.get("last", d["first"])), "users": d["users"],
                  "new": d["first"] > since + LEARN_DEVICES_SECONDS and now - d["first"] < NEW_FOR_SECONDS}
-                for m, d in sorted(devices.items(), key=lambda kv: -kv[1].get("last", 0))]
+                for m, d in sorted(devices.items(), key=lambda kv: -(kv[1].get("last") or 0))]
     samba["accounts"] = acc_view if samba.get("accounts") is not None else None
     samba["devices"] = dev_view
     samba["known_since"] = iso(since)
@@ -535,7 +572,11 @@ def build_status() -> dict[str, Any]:
     smart = collect_smart(disks)
     for s, d in zip(smart, disks):
         s["pool"] = d["pool"]
-    apply_growth(smart)
+    # находка №4: история прироста не должна ронять основной сбор
+    try:
+        apply_growth(smart)
+    except Exception as exc:  # noqa: BLE001
+        print(f"apply_growth: skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     samba = collect_samba(found["samba"])
     return {
         "schema_version": 3,

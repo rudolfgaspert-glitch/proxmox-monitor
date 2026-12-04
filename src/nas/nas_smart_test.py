@@ -46,6 +46,7 @@ LEGACY_ALL = "smart-test-all"
 STATE_PATH = col.DATA_DIR / "smart_test.json"
 COLLECTOR_UNIT = os.environ.get("NAS_MONITOR_COLLECTOR_UNIT", "proxmox-monitor-nas.service")
 COOLDOWN = 6 * 3600
+MAX_MINUTES = 10080   # неделя: разумный верх для smartctl -t (защита от OverflowError)
 MAX_REQUEST_BYTES = 512
 TESTS = ("short", "long")
 NAME_RE = re.compile(r"^smart-([0-9a-f]{16})\.json$")
@@ -76,6 +77,10 @@ def read_request(path: Path) -> dict[str, Any] | None:
         if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_REQUEST_BYTES:
             log(f"{path.name}: not a small regular file, ignored")
             return None
+        if st.st_nlink != 1:
+            # hardlink = второй запрос от того же файла; принимаем один раз
+            log(f"{path.name}: hard link (nlink={st.st_nlink}), ignored")
+            return None
         raw = os.read(fd, MAX_REQUEST_BYTES + 1)
     finally:
         os.close(fd)
@@ -101,7 +106,14 @@ def read_request(path: Path) -> dict[str, Any] | None:
 def remove(path: Path) -> None:
     try:
         if path.is_dir() and not path.is_symlink():
-            path.rmdir()  # только пустой
+            try:
+                path.rmdir()  # только пустой
+            except OSError:
+                # непустой каталог smart-*.json иначе зациклит path-юнит
+                # (находка №8): переименовываем, как _discard() в hm_snapshot
+                rejected = path.with_name(f".rejected-{path.name}-{int(time.time())}")
+                path.rename(rejected)
+                log(f"{path.name}: renamed to {rejected.name}")
         else:
             path.unlink()
     except OSError as exc:
@@ -163,7 +175,8 @@ def start_test(disk: dict[str, str], test: str) -> tuple[bool, str, int]:
     for line in out.splitlines():
         if "Please wait" in line and "minutes" in line:
             try:
-                minutes = int(line.split("Please wait")[1].split()[0])
+                # ограничиваем сверху, иначе now + minutes*60 переполнит time_t
+                minutes = max(0, min(int(line.split("Please wait")[1].split()[0]), MAX_MINUTES))
             except (ValueError, IndexError):
                 pass
     msg = "started" if ok else ((err or out).strip().splitlines() or ["error"])[-1][:200]
@@ -232,8 +245,9 @@ def main(argv: list[str]) -> int:
             max_minutes = max(max_minutes, minutes)
 
     if any(r["ok"] for r in results):
-        state.update({"started_ts": now, "started_at": iso(now),
-                      "expected_done_at": iso(now + max_minutes * 60 + 30)})
+        state.update({"started_ts": now, "started_at": iso(now)})
+        # per_disk/кулдаун должны быть записаны ДО вычисления expected_done_at:
+        # падение форматирования не должно обнулять состояние (находка №2)
         result = "started"
     elif results and all(r["message"] == "cooldown" for r in results):
         result = "cooldown"
@@ -241,12 +255,17 @@ def main(argv: list[str]) -> int:
         result = "unknown_disk"
     else:
         result = "failed"
+    try:
+        if result == "started":
+            state["expected_done_at"] = iso(now + min(max_minutes, MAX_MINUTES) * 60 + 30)
+    except (OverflowError, OSError, ValueError) as exc:
+        log(f"expected_done_at: cannot compute ({exc})")
     finish(result, results)
 
     if result == "started":
         # Обновить страницу сразу (покажет «идёт») и после окончания теста.
         subprocess.run(["systemctl", "start", "--no-block", COLLECTOR_UNIT], check=False)
-        subprocess.run(["systemd-run", "--quiet", f"--on-active={max_minutes * 60 + 45}",
+        subprocess.run(["systemd-run", "--quiet", f"--on-active={min(max_minutes, MAX_MINUTES) * 60 + 45}",
                         "--unit", f"proxmox-monitor-smart-refresh-{int(now)}",
                         "systemctl", "start", COLLECTOR_UNIT], check=False)
     log("SMART: " + ", ".join(f"{r['device']}:{r['test']}={r['message']}" for r in results))

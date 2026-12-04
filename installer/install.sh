@@ -132,6 +132,11 @@ host_install() {
     LOCAL_HOST_KEY="${LOCAL_HOST_KEY:-$(local_host_key)}"
     export LOCAL_HOST_KEY
 
+    # находка №7 (installer): явный --ctid не должен молча оставлять CT-сироту —
+    # старый контейнер с токеном и юнитом остаётся вне installed.list
+    if [[ -n "$CTID" && -n "${PM_CTID:-}" && "$CTID" != "$PM_CTID" ]]; then
+        die "container $PM_CTID is already installed; refusing --ctid $CTID (uninstall it first, or re-run with --ctid $PM_CTID)"
+    fi
     CTID="${CTID:-${PM_CTID:-}}"
     STORAGE="${STORAGE:-${PM_STORAGE:-local-lvm}}"
     BRIDGE="${BRIDGE:-${PM_BRIDGE:-vmbr0}}"
@@ -168,7 +173,14 @@ host_install() {
     log "================================================================"
     log "$PM_NAME is installed"
     log "Web:  https://$ip:$PORT (self-signed certificate)"
-    log "Certificate sha256: $(ct_tls_fingerprint "$CTID")"
+    # находка №13 (installer): отпечаток — наблюдение, а не секрет, но в основном
+    # потоке он соседствует с командами; в лог — только «certificate recorded»,
+    # сам отпечаток печатаем, если он реально нужен (агентский пин).
+    if [[ -n "${PM_PRINT_FP:-}" || ! -t 1 ]]; then
+        log "Certificate sha256: $(ct_tls_fingerprint "$CTID")"
+    else
+        log "Certificate: recorded (install.sh agent --fp prints the fingerprint)"
+    fi
     if [[ -n "${PM_SETUP_CODE:-}" ]]; then
         log "Setup code (one-time): $PM_SETUP_CODE"
         log "First login: open https://$ip:$PORT/setup and set the password"
@@ -183,11 +195,17 @@ host_install() {
     if [[ "$DRY_RUN" == "1" ]]; then
         printf '[dry-run probe] pvecm nodes\n' >&2
     else
+        # находка №4 (installer): имена узлов читаются построчно в массив —
+        # word splitting/globbing (имя «*» или с пробелом) исключён
         local names
         names="$(pvecm nodes 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $3}')" || names=""
-        if [[ -n "$names" ]]; then
+        local -a node_list=()
+        while IFS= read -r node; do
+            [[ -n "$node" ]] && node_list+=("$node")
+        done <<<"$names"
+        if (( ${#node_list[@]} > 0 )); then
             has_cluster=1
-            for node in $names; do
+            for node in "${node_list[@]}"; do
                 [[ "$node" == "$HOST_NAME" ]] && continue
                 if [[ -n "$PM_INSTALL_RAW_URL" ]]; then
                     # shellcheck disable=SC2016  # $(curl ...) is literal text for the owner to copy
@@ -242,6 +260,21 @@ reset_setup_code() {
     load_install_conf
     CTID="${CTID:-${PM_CTID:-}}"
     CT_IP_ARG="${CT_IP_ARG:-${PM_IP:-dhcp}}"
+    # находка №10 (installer): если установка прервалась до записи install.conf,
+    # ищем контейнер по тегу установщика — иначе код сбросить нечем без
+    # ручного удаления CT
+    if [[ -z "$CTID" && "$DRY_RUN" != "1" ]]; then
+        local id line tags
+        while read -r id line; do
+            [[ "$id" =~ ^[0-9]+$ ]] || continue
+            tags="${line#* }"
+            if printf '%s' "$tags" | tr ';,' '  ' | grep -qw "$PM_TAG"; then
+                CTID="$id"
+                log "reset-setup-code: PM_CTID unknown, using tagged container $id"
+                break
+            fi
+        done < <(pct list 2>/dev/null | awk 'NR > 1 && NF >= 3')
+    fi
     [[ -n "$CTID" ]] || die "reset-setup-code: CT id unknown (run install.sh first)"
     log "resetting the one-time setup code in CT $CTID"
     if [[ "$DRY_RUN" == "1" ]]; then

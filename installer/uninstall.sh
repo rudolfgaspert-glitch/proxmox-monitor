@@ -4,7 +4,20 @@
 set -uo pipefail
 
 HERE="${BASH_SOURCE[0]:-}"
+# находка №8 (installer): при запуске из pipe / process substitution
+# BASH_SOURCE — /dev/fd/63 или пусто; тогда lib не найдётся. Выходим с внятной
+# ошибкой, а не продолжаем с неверным DIR.
+case "$HERE" in
+    ""|/dev/fd/*|/dev/stdin)
+        printf 'uninstall.sh: must be run as a file (bash uninstall.sh), not from a pipe\n' >&2
+        exit 2
+        ;;
+esac
 DIR="$(cd "$(dirname "$HERE")" && pwd)"
+if [[ ! -f "$DIR/lib/00-common.sh" ]]; then
+    printf 'uninstall.sh: lib/ not found next to the script (DIR=%s)\n' "$DIR" >&2
+    exit 2
+fi
 INSTALLER_LIB="$DIR/lib"; export INSTALLER_LIB
 # shellcheck source=lib/00-common.sh
 . "$DIR/lib/00-common.sh"

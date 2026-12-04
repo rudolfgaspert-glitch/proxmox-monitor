@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -109,10 +110,28 @@ class State:
         return {"objects": {}, "host_actions": [], "pending_reset": {}}
 
     def save(self) -> None:
+        # находка №5: уникальное имя временного файла (не фиксированный
+        # watchdog.tmp) + flock, чтобы параллельные процессы не затёрли
+        # друг друга
+        import fcntl
+        import tempfile
+
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)
+        lock_path = self.path.with_name(self.path.name + ".lock")
+        lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            fd, tmp = tempfile.mkstemp(dir=str(self.path.parent), prefix=".tmp-watchdog-")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(self.data, ensure_ascii=False, indent=1))
+                os.replace(tmp, self.path)
+            except BaseException:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+                raise
+        finally:
+            os.close(lock_fd)
 
     # --- счётчики действий по объекту ---
     def object_actions(self, key: str, now: float) -> tuple[int, int]:
@@ -182,9 +201,17 @@ class Status:
 # Уведомления (ntfy) — код в духе reference-nas-monitor/webapp/alerts.py
 # ---------------------------------------------------------------------------
 
-def _http(url: str, data: bytes | None, headers: dict | None) -> bytes:
+def _http(url: str, data: bytes | None, headers: dict | None, cafile: str | None = None) -> bytes:
+    # находка №7: https с закреплённым CA (ntfy.cafile), если задан; http разрешён
+    # для LAN-ntfy (как в 1.4.5); остальные схемы отклоняются
+    import ssl
+
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"ntfy server must use http or https, got {parsed.scheme!r}")
+    context = ssl.create_default_context(cafile=cafile) if cafile else None
     req = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data is not None else "GET")
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT, context=context) as resp:
         return resp.read()
 
 
@@ -200,12 +227,20 @@ class Notifier:
         topic = self.cfg.get("topic") or ""
         if not server or not topic:
             return
+        scheme = urllib.parse.urlsplit(server).scheme
+        if scheme not in ("https", "http"):
+            # находка №7: прочие схемы (file:, ftp:, пустая) отклоняем
+            print(f"ntfy: refusing server scheme {scheme!r}", file=sys.stderr)
+            return
+        # находка №7: cafile используется только для https
+        cafile = self.cfg.get("cafile")
+        cafile = cafile if scheme == "https" and isinstance(cafile, str) and cafile else None
         query = urllib.parse.urlencode(
             {"title": title, "priority": "high" if urgent else "default",
              "tags": "rotating_light" if urgent else "floppy_disk"}
         )
         url = f"{server}/{urllib.parse.quote(topic)}?{query}"
-        self.transport(url, text.encode("utf-8"), {"Content-Type": "text/plain; charset=utf-8"})
+        self.transport(url, text.encode("utf-8"), {"Content-Type": "text/plain; charset=utf-8"}, cafile)
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +291,11 @@ def iter_candidates(status: Status) -> list[Candidate]:
         gid = guest.get("id")
         if gtype not in ("lxc", "qemu") or gid is None:
             continue
+        # находка №3: нечисловой/подозрительный id не должен ни ронять проход
+        # сторожа (int(gid)), ни уходить в argv root-команды
+        if not re.match(r"^[0-9]{1,10}$", str(gid)):
+            print(f"guest id {gid!r} is not a plain number, skipping {gtype}:{gid}")
+            continue
         gflags = [str(f) for f in guest.get("flags") or []]
         if gtype == "qemu":
             if gflags:
@@ -298,6 +338,16 @@ class Watchdog:
 
     @staticmethod
     def _load_rules(path: pathlib.Path) -> Rules:
+        # находка №7: как read_token() агента — конфиг root-only, без bits 0o077
+        try:
+            st = path.lstat()
+            import stat as _stat
+
+            if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISREG(st.st_mode) \
+                    or st.st_uid != 0 or _stat.S_IMODE(st.st_mode) & 0o077:
+                raise ConfigError(f"{path} must be a regular file owned by root, mode 0600")
+        except OSError as exc:
+            raise ConfigError(f"watchdog.json not readable: {exc}") from exc
         try:
             source = json.loads(path.read_text(encoding="utf-8"))
         except OSError as exc:
@@ -516,6 +566,13 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return 2
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        # находка №3: один сбойный гость/непредвиденная ошибка не должна
+        # превращать юнит в failed с traceback — логируем и выходим с кодом 1
+        print(f"watchdog: unexpected error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -127,7 +127,14 @@ def ct_path_to_host(path: str, mounts: list[tuple[str, str]]) -> str | None:
                 best = (host, ct)
     if best is None:
         return None
-    return best[0].rstrip("/") + path[len(best[1]):]
+    # находка №9: путь из CT может содержать «..» (владелец шары в smb.conf) —
+    # нормализуем и проверяем, что результат остался внутри смонтированного
+    # каталога хоста, иначе считаем путь непрозрачным (None)
+    host_root = best[0].rstrip("/")
+    result = os.path.normpath(host_root + path[len(best[1]):])
+    if result != host_root and not result.startswith(host_root + os.sep):
+        return None
+    return result
 
 
 def running_cts() -> list[str]:

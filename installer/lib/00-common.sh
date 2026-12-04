@@ -158,6 +158,10 @@ run_recorded() {
 write_install_conf() {
     [[ "$DRY_RUN" == "1" ]] && return 0
     mkdir -p "$ETC_DIR"
+    # находка №11 (installer): umask 077 до создания файла — окно 0644
+    # между create и chmod исключено (как токен агента в 06-agent.sh)
+    (
+    umask 077
     {
         printf 'PM_ROLE=%q\n' "${PM_ROLE:-host}"
         printf 'PM_HOST_KEY=%q\n' "${LOCAL_HOST_KEY:-}"
@@ -178,6 +182,7 @@ write_install_conf() {
         printf 'PM_SOURCE=%q\n' "${SOURCE_DIR:-}"
         printf 'PM_VERSION=%q\n' "$PM_VERSION"
     } >"$INSTALL_CONF"
+    )
     chmod 0600 "$INSTALL_CONF" 2>/dev/null || true
     record file "$REAL_ETC/install.conf"
 }

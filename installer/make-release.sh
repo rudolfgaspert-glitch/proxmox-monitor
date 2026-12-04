@@ -116,6 +116,14 @@ printf '%s\n' "$VERSION" > "$root/VERSION"
 
 mkdir -p "$OUT"
 archive="$OUT/proxmox-monitor-$VERSION.tar.gz"
+# находка №12 (installer): повторная сборка той же версии переписывает архив с
+# новой sha без сигнала. Предыдущий sha256 (если есть) сохраняем рядом и
+# печатаем предупреждение — клиенты со старым именем увидят подмену байтов.
+prev_sha_file="$OUT/proxmox-monitor-$VERSION.tar.gz.sha256.prev"
+if [[ -f "$archive" ]]; then
+    prev_sha="$(sha256sum "$archive" 2>/dev/null | awk '{print $1}')"
+    [[ -n "$prev_sha" ]] && printf '%s\n' "$prev_sha" >"$prev_sha_file"
+fi
 # Владелец root и без записи для группы/всех: права исходного дерева (0666 из
 # Windows-tar или контейнера с umask 0) в выпуск не попадают.
 tar -C "$stage" --exclude='*.pyc' --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
@@ -132,6 +140,11 @@ for need in "src/webapp/core/app.py" "src/webapp/sections/nas/" "VERSION"; do
 done
 
 sha="$(sha256sum "$archive" | awk '{print $1}')"
+if [[ -n "${prev_sha:-}" && "$prev_sha" != "$sha" ]]; then
+    echo "WARNING: $VERSION archive was rebuilt; previous sha256 $prev_sha" >&2
+    echo "WARNING: new sha256 $sha — clients with the old name fetch different bytes" >&2
+fi
+printf '%s\n' "$sha" >"$archive.sha256"
 
 bootstrap="$OUT/install.sh"
 release_url="https://github.com/$REPO/releases/download/v$VERSION/proxmox-monitor-$VERSION.tar.gz"
