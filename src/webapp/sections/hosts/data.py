@@ -68,9 +68,160 @@ def _load_json(path: Path) -> Any:
         return None
 
 
+# Значения по умолчанию для полей, которые шаблоны используют безусловно.
+# status.json формально валиден без них (validate_status требует только schema/
+# host/collected_at), поэтому один «уродливый» агент мог уронить 500 все
+# страницы раздела (находка аудита). Нормализация дополняет пропуски, не
+# подменяя присланное: что хост прислал — то и показывается.
+_STATUS_DEFAULTS: dict[str, Any] = {
+    "cpu_pct": None, "load": [], "cores": None, "uptime_s": None, "cpu_model": "",
+    "mem": {},
+    "temps_c": {}, "ecc": [], "failed_units": [], "kernel_events_10m": {},
+    "guests": [], "flags": [], "inventory": [], "storages": [], "allocation": {},
+    "snapshots": [], "backups": {"last": {}, "excluded": [], "failed": []},
+    "network": [], "cert": None, "caps": [], "snap_results": [],
+}
+
+
+def _num_or(value, default) -> object:
+    """Число или None/значение по умолчанию; bool — не число."""
+    if isinstance(value, bool):
+        return default
+    return value if isinstance(value, (int, float)) else default
+
+
+def _list_of(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _dict_of(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _normalize_mem(mem) -> dict:
+    m = _dict_of(mem)
+    # Отсутствующее поле остаётся отсутствующим (шаблон покажет «—»); неверный тип -> None.
+    return {k: _num_or(m[k], None) for k in ("total_mb", "used_mb") if k in m}
+
+
+def _normalize_cert(cert):
+    """cert: None или dict; file — строка; days_left — число. Иначе шаблон вкладки
+    «Сеть» упал бы на Partial-типах (days_left <= 3)."""
+    if not isinstance(cert, dict):
+        return None
+    out = dict(cert)
+    if not isinstance(out.get("file"), str):
+        out["file"] = ""
+    if not isinstance(out.get("days_left"), (int, float)) or isinstance(out.get("days_left"), bool):
+        out["days_left"] = 0
+    return out
+
+
+def _normalize_temps(temps) -> dict:
+    t = _dict_of(temps)
+    return {k: (v if isinstance(v, (int, float)) and not isinstance(v, bool) else None)
+            for k, v in t.items()}
+
+
+def _normalize_guest(g) -> dict:
+    """Гость (guests/inventory): id — число (сортировка в шаблоне), name/status/type —
+    строки, containers — список dict, flags — список строк, числа — числа."""
+    if not isinstance(g, dict):
+        return {"id": 0, "type": "qemu", "name": "", "status": "", "containers": [], "flags": []}
+    g = dict(g)
+    gid = g.get("id")
+    g["id"] = gid if isinstance(gid, int) and not isinstance(gid, bool) else 0
+    for key in ("name", "status", "type"):
+        if not isinstance(g.get(key), str):
+            g[key] = ""
+    for key in ("cpu_pct_core", "mem_mb", "mem_alloc_mb", "disk_io_kbs", "net_kbs",
+                "vcpus", "total_gb", "used_gb", "pct", "speed_mbps", "restart_count"):
+        v = g.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+            g[key] = 0
+    g["containers"] = [_normalize_container(c) for c in _list_of(g.get("containers"))]
+    g["flags"] = [f for f in _list_of(g.get("flags")) if isinstance(f, str)]
+    return g
+
+
+def _normalize_container(c) -> dict:
+    """Docker-контейнер гостя: name — строка, state/health — строки или ''."""
+    if not isinstance(c, dict):
+        return {"name": "", "state": "", "health": "", "flags": []}
+    c = dict(c)
+    if not isinstance(c.get("name"), str):
+        c["name"] = ""
+    for key in ("state", "health"):
+        if not isinstance(c.get(key), str):
+            c[key] = ""
+    v = c.get("restart_count")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+        c["restart_count"] = 0
+    c["flags"] = [f for f in _list_of(c.get("flags")) if isinstance(f, str)]
+    return c
+
+
+def _normalize_dict_list(value, num_keys=()) -> list[dict]:
+    """Список dict (storages/snapshots/network/snap_results/failed): поля, по которым
+    шаблон сравнивает или арифметичитит, приводятся к числу; элементы-не-dict отбрасываются."""
+    out = []
+    for item in _list_of(value):
+        if not isinstance(item, dict):
+            continue
+        item = dict(item)
+        for key in num_keys:
+            v = item.get(key)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))):
+                item[key] = 0
+        out.append(item)
+    return out
+
+
+def normalize_status(data: dict) -> dict:
+    """Дополнить status значениями по умолчанию, чтобы шаблон не упал на пропуске.
+
+    Значения, присланные хостом, не меняются; недостающее или неверного типа —
+    становится «нет данных» (None/0/[]/""), а не 500 на рендере.
+    """
+    out = dict(data)
+    for key, default in _STATUS_DEFAULTS.items():
+        out.setdefault(key, default)
+    # Отсутствующее или None поле = «нет данных» (None, шаблоны показывают «—»);
+    # None на 0 не подменяем. Не число (неверный тип, bool) -> None.
+    out["cpu_pct"] = _num_or(out.get("cpu_pct"), None)
+    out["cores"] = _num_or(out.get("cores"), None)
+    out["uptime_s"] = _num_or(out.get("uptime_s"), None)
+    if not isinstance(out.get("cpu_model"), str):
+        out["cpu_model"] = ""
+    out["load"] = [v for v in _list_of(out.get("load"))
+                   if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    out["mem"] = _normalize_mem(out.get("mem"))
+    out["temps_c"] = _normalize_temps(out.get("temps_c"))
+    out["guests"] = [_normalize_guest(g) for g in _list_of(out.get("guests"))]
+    out["inventory"] = [_normalize_guest(g) for g in _list_of(out.get("inventory"))]
+    out["flags"] = [f for f in _list_of(out.get("flags")) if isinstance(f, str)]
+    out["failed_units"] = [u for u in _list_of(out.get("failed_units")) if isinstance(u, str)]
+    out["storages"] = _normalize_dict_list(out.get("storages"), ("pct", "total_gb", "used_gb"))
+    out["snapshots"] = _normalize_dict_list(out.get("snapshots"))
+    out["network"] = _normalize_dict_list(out.get("network"), ("speed_mbps",))
+    out["snap_results"] = _normalize_dict_list(out.get("snap_results"), ("vmid",))
+    out["caps"] = [c for c in _list_of(out.get("caps")) if isinstance(c, str)]
+    backups = _dict_of(out.get("backups"))
+    out["backups"] = {"last": _dict_of(backups.get("last")),
+                      "excluded": _list_of(backups.get("excluded")),
+                      "failed": _normalize_dict_list(backups.get("failed"))}
+    out["cert"] = _normalize_cert(out.get("cert"))
+    return out
+
+
 def load_status(key: str) -> dict | None:
     data = _load_json(DATA_ROOT / key / "status.json")
-    return data if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return None
+    try:
+        return normalize_status(data)
+    except (TypeError, ValueError, AttributeError, RecursionError):  # защита: лучше как было, чем 500
+        return data
 
 
 def load_history(key: str) -> list[dict]:

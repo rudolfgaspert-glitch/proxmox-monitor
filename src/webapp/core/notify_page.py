@@ -77,7 +77,9 @@ def page(section: str):
                 cfg[k] = request.form.get(k) == "1"
         server = request.form.get("ntfy_server", "").strip().rstrip("/")
         if server:
-            if not re.match(r"^https?://[A-Za-z0-9.\-:]+(/[\w.\-/]*)?$", server):
+            # Только https: текст ошибки и README обещают https, http уводил бы
+            # тексты тревог открытым текстом (находка аудита 4).
+            if not re.match(r"^https://[A-Za-z0-9.\-:]+(/[\w.\-/]*)?$", server):
                 flash(_("Адрес сервера ntfy должен начинаться с https://"), "error")
                 return _back(section)
             if security.outbound_blocked(server):

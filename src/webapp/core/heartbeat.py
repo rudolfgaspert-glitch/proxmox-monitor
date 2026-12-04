@@ -24,7 +24,17 @@ TIMEOUT = 10
 
 
 def valid_url(url: str) -> bool:
-    return bool(URL_RE.match(url or ""))
+    """URL должен быть https и без сегментов «..»/«.» в пути (находка аудита 6):
+    '.' и '/' разрешены регуляркой, и https://x/a/../b проходил бы как «чистый путь».
+    """
+    url = url or ""
+    if not URL_RE.match(url):
+        return False
+    path = url.split("/", 3)
+    tail = path[3] if len(path) > 3 else ""
+    if any(seg in ("..", ".") for seg in tail.split("/")):
+        return False
+    return True
 
 
 def hint(url: str) -> str:

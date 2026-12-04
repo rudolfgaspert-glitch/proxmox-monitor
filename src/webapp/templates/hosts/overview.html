@@ -134,7 +134,7 @@
                     <div class="muted" title="{{ _('Средняя нагрузка за 1, 5 и 15 минут') }}">{{ _('Нагрузка') }}: {{ s.load|join(' · ') if s.load else '—' }}</div></div>
                 <div class="stat"><div class="stat-label"><span data-tip="{{ _('Занято / всего на хосте. Сюда входит кэш ZFS (ARC): он освобождается, когда память нужна гостям.') }}">{{ _('Память') }}</span></div>
                     <div class="stat-value">{{ s.mem.used_mb|mb }} / {{ s.mem.total_mb|mb }}</div>
-                    <div class="progress"><div style="width:{{ ((s.mem.used_mb / s.mem.total_mb * 100) if s.mem.total_mb else 0)|round(1) }}%"></div></div></div>
+                    <div class="progress"><div style="width:{{ ((s.mem.used_mb / s.mem.total_mb * 100) if (s.mem.total_mb and s.mem.used_mb is number) else 0)|round(1) }}%"></div></div></div>
                 <div class="stat"><div class="stat-label"><span data-tip="{{ _('Сколько времени хост работает без перезагрузки.') }}">{{ _('Аптайм') }}</span></div>
                     <div class="stat-value">{{ s.uptime_s|uptime_days }}</div></div>
                 <div class="stat"><div class="stat-label"><span class="tip-end" data-tip="{{ _('Температура процессора по датчику ядра (coretemp или k10temp). «Плата» — датчик материнской платы, если он есть.') }}">{{ _('Температура') }}</span></div>

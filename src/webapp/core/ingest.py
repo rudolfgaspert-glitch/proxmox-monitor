@@ -28,8 +28,25 @@ def _num(value, lo: float, hi: float) -> bool:
 
 
 def _str(value, maxlen: int, allow_empty: bool = True) -> bool:
+    if isinstance(value, str) and any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+        return False  # управляющие символы (ANSI, \n, \r): log/echo-инъекция
     return (isinstance(value, str) and len(value) <= maxlen
             and (allow_empty or bool(value.strip())))
+
+
+def _path_ok(value) -> bool:
+    """Путь (cert.file и т.п.): относительный, без «..», управляющих символов и '\\'.
+
+    Значение нигде не открывается — только показывается в UI; проверяем,
+    что оно не вводит в заблуждение («../../etc/shadow», абсолютный путь).
+    """
+    if not isinstance(value, str) or not value or len(value) > 64:
+        return False
+    if any(ord(c) < 0x20 or ord(c) in (0x7F, ord("\\")) for c in value):
+        return False
+    if ".." in value.replace("\\", "/").split("/"):
+        return False
+    return not value.startswith(("/", "~"))
 
 
 def _flags(value) -> bool:
@@ -201,7 +218,7 @@ def _validate_extras(data: dict) -> str | None:
                                         and isinstance(x.get("by_monitor", False), bool)),
         "backups": _backups_ok,
         "network": lambda v: _list_of(v, 32, _net_ok),
-        "cert": lambda v: v is None or (isinstance(v, dict) and _str(v.get("file", ""), 64)
+        "cert": lambda v: v is None or (isinstance(v, dict) and _path_ok(v.get("file", ""))
                                         and _iso_or_none(v.get("not_after"))
                                         and _num(v.get("days_left", 0), -100_000, 100_000)),
         "caps": lambda v: isinstance(v, list) and len(v) <= 8 and all(x in ("snapshots",) for x in v),

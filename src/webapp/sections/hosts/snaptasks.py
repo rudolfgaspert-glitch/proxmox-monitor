@@ -23,7 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import config
+from core import config, hostreg
 
 PM_SNAP_RE = re.compile(r"^pm-\d{8}-\d{6}$")
 # Допустимое имя снимка Proxmox (как в hm_snapshot.py); удалять из веба можно только PM_SNAP_RE.
@@ -32,7 +32,33 @@ PROTECTED_SNAPS = {"vzdump", "current"}
 MAX_QUEUE = 4
 MAX_PER_HOUR = 6
 DELIVER_AT_ONCE = 2
-_lock = threading.Lock()
+# Межпроцессная блокировка (gunicorn -w 2): file_lock из hostreg, не threading.Lock.
+# threading-лок остаётся на случай платформ без fcntl (Windows-разработка).
+_lock = threading.RLock()
+
+
+class _QueueLock:
+    """file_lock + threading-лок: эксклюзив и между потоками, и между процессами."""
+
+    def __init__(self):
+        self._fl = None
+
+    def __enter__(self):
+        _lock.acquire()
+        self._fl = hostreg.file_lock("snaptasks.lock")
+        self._fl.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            self._fl.__exit__(*exc)
+        finally:
+            self._fl = None
+            _lock.release()
+        return False
+
+
+_queue_lock = _QueueLock()
 
 
 def _queue_dir() -> Path:
@@ -52,11 +78,9 @@ def _load(path: Path) -> dict:
 
 
 def _save(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    # Атомарная запись с уникальным именем временного файла (hostreg.atomic_write):
+    # фиксированный «.name.tmp» два воркера gunicorn писали бы одновременно.
+    hostreg.atomic_write(path, json.dumps(data, ensure_ascii=False), mode=0o600)
 
 
 def is_local(key: str) -> bool:
@@ -112,7 +136,7 @@ def submit(key: str, status: dict, action: str, gtype: str, vmid: int, name: str
     if action == "delete":
         task["name"] = name
     now = time.time()
-    with _lock:
+    with _queue_lock:
         q = _load(_queue_path(key))
         sent = [t for t in q.get("sent") or [] if isinstance(t, (int, float)) and now - t < 3600]
         pending = [t for t in q.get("pending") or [] if isinstance(t, dict)]
@@ -154,7 +178,7 @@ def take_for_agent(key: str, status: dict) -> list[dict]:
     if not enabled(status):
         return []
     now = time.time()
-    with _lock:
+    with _queue_lock:
         path = _queue_path(key)
         if not path.exists():
             return []

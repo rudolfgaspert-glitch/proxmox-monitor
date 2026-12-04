@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.6 — 2026-12-04
+
+- Hosts: a partial or malformed `status.json` is normalized on load, so it no longer breaks the hosts pages; missing CPU, cores and uptime stay "no data" (—) instead of 0.
+- Snapshot task queue: cross-process file lock and atomic write with a unique temp file.
+- Ingest: control characters in strings and `..` or absolute paths in `cert.file` are rejected.
+- Notifications: the ntfy server address must start with `https://`.
+- Login: stale entries in `login_attempts.json` are pruned once the lockout window has passed.
+- Heartbeat: the URL may not contain `.` or `..` path segments.
+
 ## 1.4.5 — 2026-12-02
 
 - Agent hosts now get the watchdog too (dry-run by default, `--watchdog-live` to act); an existing `watchdog.json` is kept.

@@ -273,6 +273,16 @@ def register_failure(key: str, username: str = "") -> tuple[int, int]:
     with _flock("attempts.lock"):
         data = _read_attempts()
         now = time.time()
+        # Записи старше окна блокировки — мусор: атакующий с 200+ адресов иначе
+        # раздувал бы login_attempts.json (находка аудита 5). Чистим при каждой записи.
+        for k in list(data):
+            if k == _GLOBAL_KEY:
+                continue
+            entry = data[k] if isinstance(data[k], dict) else {}
+            last_fail = float(entry.get("last_fail") or 0)
+            locked_until = float(entry.get("locked_until") or 0)
+            if max(last_fail, locked_until) + LOCKOUT_SECONDS <= now:
+                data.pop(k, None)
         g = data.get(_GLOBAL_KEY) or {}
         recent = [t for t in (g.get("ts") or []) if isinstance(t, (int, float))
                   and now - t < GLOBAL_FAIL_WINDOW][-(GLOBAL_FAIL_LIMIT + 1):]
@@ -286,6 +296,7 @@ def register_failure(key: str, username: str = "") -> tuple[int, int]:
         if float(entry.get("locked_until", 0)) and time.time() >= float(entry["locked_until"]):
             entry = {"failures": 0, "locked_until": 0}
         entry["failures"] = int(entry.get("failures", 0)) + 1
+        entry["last_fail"] = now  # для очистки старых записей выше
         if entry["failures"] >= MAX_LOGIN_ATTEMPTS:
             entry["locked_until"] = time.time() + LOCKOUT_SECONDS
         data[key] = entry
